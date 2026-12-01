@@ -1,0 +1,12 @@
+# EnviroWatchSI – namizni modul libGDX
+
+V Android Studiu odpri mapo `envirowatchsi-rri` kot projekt Gradle. Za zagon
+potrebuješ JDK 17. V terminalu iz te mape zaženi:
+
+```sh
+./gradlew run
+```
+
+V sistemu Windows uporabi `gradlew.bat run`. Odpre se namizno okno
+EnviroWatchSI. Razred `MapScreen` je začetni zaslon, kamor dodamo izris
+zemljevida in upravljanje kamere.
