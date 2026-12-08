@@ -17,9 +17,11 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -46,6 +48,11 @@ final class MapScreen extends ScreenAdapter {
     private final Set<TileKey> requested = new HashSet<>();
     private final Map<TileKey, Long> failedUntil = new HashMap<>();
     private final ExecutorService downloader = Executors.newFixedThreadPool(3);
+    private final ExecutorService measurementLoader = Executors.newFixedThreadPool(3);
+    private final Map<MeasurementApi.Source, List<MeasurementApi.Measurement>> measurements =
+            new EnumMap<>(MeasurementApi.Source.class);
+    private final Set<MeasurementApi.Source> failedMeasurements = new HashSet<>();
+    private boolean measurementsRequested;
     private Set<TileKey> visible = new HashSet<>();
     private boolean disposed;
     private boolean initialized;
@@ -104,6 +111,38 @@ final class MapScreen extends ScreenAdapter {
     @Override
     public void show() {
         Gdx.input.setInputProcessor(mapInput);
+        if (!measurementsRequested) {
+            measurementsRequested = true;
+            MeasurementApi api = new MeasurementApi();
+            for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
+                measurementLoader.execute(() -> loadMeasurements(api, source));
+            }
+        }
+    }
+
+    private void loadMeasurements(MeasurementApi api, MeasurementApi.Source source) {
+        try {
+            List<MeasurementApi.Measurement> loaded = api.load(source);
+            Gdx.app.postRunnable(() -> {
+                if (disposed) return;
+                measurements.put(source, loaded);
+                Gdx.app.log("MeasurementApi", source.label + ": " + loaded.size() + " meritev");
+            });
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException exception) {
+            Gdx.app.postRunnable(() -> {
+                if (disposed) return;
+                failedMeasurements.add(source);
+                Gdx.app.error("MeasurementApi", "Napaka pri nalaganju: " + source.label, exception);
+            });
+        }
+    }
+
+    private String measurementStatus(MeasurementApi.Source source) {
+        if (failedMeasurements.contains(source)) return source.label + ": napaka";
+        List<MeasurementApi.Measurement> loaded = measurements.get(source);
+        return source.label + ": " + (loaded == null ? "nalaganje ..." : loaded.size() + " meritev");
     }
 
     @Override
@@ -187,6 +226,11 @@ final class MapScreen extends ScreenAdapter {
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.draw(batch, "(C) OpenStreetMap contributors", 8f, 18f);
+        float statusY = Gdx.graphics.getHeight() - 8f;
+        for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
+            font.draw(batch, measurementStatus(source), 8f, statusY);
+            statusY -= font.getLineHeight();
+        }
         batch.end();
     }
 
@@ -250,6 +294,7 @@ final class MapScreen extends ScreenAdapter {
     public void dispose() {
         disposed = true;
         downloader.shutdownNow();
+        measurementLoader.shutdownNow();
         for (Texture tile : tiles.values()) tile.dispose();
         tiles.clear();
         font.dispose();
