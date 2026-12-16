@@ -16,6 +16,8 @@ dependencies {
     def gdxVersion = '1.14.2'
     implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:${gdxVersion}"
     runtimeOnly "com.badlogicgames.gdx:gdx-platform:${gdxVersion}:natives-desktop"
+    implementation "com.badlogicgames.gdx:gdx-freetype:${gdxVersion}"
+    runtimeOnly "com.badlogicgames.gdx:gdx-freetype-platform:${gdxVersion}:natives-desktop"
 }
 
 application {
@@ -23,4 +25,8 @@ application {
     if (System.getProperty('os.name').startsWith('Mac')) {
         applicationDefaultJvmArgs = ['-XstartOnFirstThread']
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }

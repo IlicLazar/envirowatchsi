@@ -10,14 +10,21 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.Align;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -28,6 +35,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class MapScreen extends ScreenAdapter {
+    private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+            .withZone(ZoneId.of("Europe/Ljubljana"));
     private static final int BASE_ZOOM = 7;
     private static final int TILE_SIZE = 256;
     private static final int MIN_TILE_ZOOM = 6;
@@ -40,7 +49,11 @@ final class MapScreen extends ScreenAdapter {
     private static final float NORTH = worldY(47.8);
 
     private final SpriteBatch batch = new SpriteBatch();
-    private final BitmapFont font = new BitmapFont();
+    private final ShapeRenderer shapes = new ShapeRenderer();
+    private final Matrix4 screenProjection = new Matrix4();
+    private final Vector3 markerPosition = new Vector3();
+    private static final float MARKER_RADIUS = 7f;
+    private final BitmapFont font = createFont();
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Vector3 beforeZoom = new Vector3();
     private final Vector3 afterZoom = new Vector3();
@@ -53,6 +66,8 @@ final class MapScreen extends ScreenAdapter {
             new EnumMap<>(MeasurementApi.Source.class);
     private final Set<MeasurementApi.Source> failedMeasurements = new HashSet<>();
     private boolean measurementsRequested;
+    private final List<StationMarker> markers = new ArrayList<>();
+    private StationMarker selectedMarker;
     private Set<TileKey> visible = new HashSet<>();
     private boolean disposed;
     private boolean initialized;
@@ -61,19 +76,23 @@ final class MapScreen extends ScreenAdapter {
     private final InputAdapter mapInput = new InputAdapter() {
         private boolean dragging;
         private int lastX, lastY;
+        private int startX, startY;
+        private boolean moved;
 
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
             dragging = true;
-            lastX = x;
-            lastY = y;
+            lastX = startX = x;
+            lastY = startY = y;
+            moved = false;
             return true;
         }
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
             if (!dragging || pointer != 0) return false;
+            if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
             lastX = x;
             lastY = y;
@@ -85,6 +104,7 @@ final class MapScreen extends ScreenAdapter {
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
             dragging = false;
+            if (!moved) selectMarker(x, y);
             return true;
         }
 
@@ -102,6 +122,18 @@ final class MapScreen extends ScreenAdapter {
             return true;
         }
     };
+
+    private static BitmapFont createFont() {
+        FreeTypeFontGenerator generator = new FreeTypeFontGenerator(Gdx.files.classpath("fonts/DejaVuSans.ttf"));
+        try {
+            FreeTypeFontGenerator.FreeTypeFontParameter parameters = new FreeTypeFontGenerator.FreeTypeFontParameter();
+            parameters.size = 15;
+            parameters.characters = FreeTypeFontGenerator.DEFAULT_CHARS + "\u010D\u0107\u017E\u0161\u0111\u010C\u0106\u017D\u0160\u0110";
+            return generator.generateFont(parameters);
+        } finally {
+            generator.dispose();
+        }
+    }
 
     MapScreen() {
         font.setColor(Color.DARK_GRAY);
@@ -126,6 +158,7 @@ final class MapScreen extends ScreenAdapter {
             Gdx.app.postRunnable(() -> {
                 if (disposed) return;
                 measurements.put(source, loaded);
+                updateMarkers(source, loaded);
                 Gdx.app.log("MeasurementApi", source.label + ": " + loaded.size() + " meritev");
             });
         } catch (InterruptedException exception) {
@@ -137,6 +170,142 @@ final class MapScreen extends ScreenAdapter {
                 Gdx.app.error("MeasurementApi", "Napaka pri nalaganju: " + source.label, exception);
             });
         }
+    }
+
+    private void updateMarkers(MeasurementApi.Source source, List<MeasurementApi.Measurement> loaded) {
+        Map<String, MeasurementApi.Measurement> latest = new HashMap<>();
+        for (MeasurementApi.Measurement measurement : loaded) {
+            String key = measurement.stationId().isBlank()
+                    ? measurement.stationName() + ":" + measurement.latitude() + ":" + measurement.longitude()
+                    : measurement.stationId();
+            MeasurementApi.Measurement previous = latest.get(key);
+            if (previous == null || measurement.measuredAt().isAfter(previous.measuredAt())) {
+                latest.put(key, measurement);
+            }
+        }
+        markers.removeIf(marker -> marker.source() == source);
+        for (MeasurementApi.Measurement measurement : latest.values()) {
+            markers.add(new StationMarker(source, measurement));
+        }
+    }
+
+    private void selectMarker(int screenX, int screenY) {
+        List<StationMarker> hits = new ArrayList<>();
+        float radiusSquared = (MARKER_RADIUS + 4f) * (MARKER_RADIUS + 4f);
+        for (StationMarker marker : markers) {
+            projectMarker(marker);
+            float dx = markerPosition.x - screenX;
+            float dy = markerPosition.y - (Gdx.graphics.getHeight() - screenY);
+            if (dx * dx + dy * dy <= radiusSquared) hits.add(marker);
+        }
+        if (hits.isEmpty()) {
+            selectedMarker = null;
+        } else {
+            int previous = hits.indexOf(selectedMarker);
+            selectedMarker = hits.get((previous + 1) % hits.size());
+        }
+    }
+
+    private void projectMarker(StationMarker marker) {
+        MeasurementApi.Measurement measurement = marker.measurement();
+        markerPosition.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
+        camera.project(markerPosition);
+    }
+
+    private Color markerColor(MeasurementApi.Source source) {
+        return switch (source) {
+            case WEATHER -> Color.ORANGE;
+            case WATER -> Color.BLUE;
+            case AIR -> Color.FOREST;
+        };
+    }
+
+    private void drawMarkers() {
+        screenProjection.setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        for (StationMarker marker : markers) {
+            projectMarker(marker);
+            if (markerPosition.x < -MARKER_RADIUS || markerPosition.x > Gdx.graphics.getWidth() + MARKER_RADIUS
+                    || markerPosition.y < -MARKER_RADIUS || markerPosition.y > Gdx.graphics.getHeight() + MARKER_RADIUS) continue;
+            shapes.setColor(marker.equals(selectedMarker) ? Color.GOLD : Color.WHITE);
+            shapes.circle(markerPosition.x, markerPosition.y, MARKER_RADIUS + 2f, 16);
+            shapes.setColor(markerColor(marker.source()));
+            shapes.circle(markerPosition.x, markerPosition.y, MARKER_RADIUS, 16);
+        }
+        shapes.end();
+    }
+
+    private void drawSelection() {
+        if (selectedMarker == null) return;
+        MeasurementApi.Measurement measurement = selectedMarker.measurement();
+        float width = Math.min(360f, Gdx.graphics.getWidth() - 16f);
+        int rows = Math.max(1, measurement.values().size());
+        float height = 110f + rows * 23f;
+        float x = 8f;
+        float y = Math.max(24f, Gdx.graphics.getHeight() - height - 70f);
+
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.84f, 0.87f, 0.86f, 1f);
+        shapes.rect(x + 3f, y - 3f, width, height);
+        shapes.setColor(Color.WHITE);
+        shapes.rect(x, y, width, height);
+        shapes.setColor(markerColor(selectedMarker.source()));
+        shapes.rect(x, y + height - 5f, width, 5f);
+        shapes.setColor(0.91f, 0.93f, 0.92f, 1f);
+        shapes.rect(x + 14f, y + height - 92f, width - 28f, 1f);
+        shapes.end();
+
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        font.setColor(markerColor(selectedMarker.source()));
+        drawPopupLine(selectedMarker.source().label.toUpperCase(), x + 14f, y + height - 15f, width - 28f);
+        font.setColor(Color.DARK_GRAY);
+        drawPopupLine(measurement.stationName(), x + 14f, y + height - 37f, width - 28f);
+        font.setColor(Color.GRAY);
+        drawPopupLine("Zadnja meritev: " + DISPLAY_TIME.format(measurement.measuredAt()),
+                x + 14f, y + height - 65f, width - 28f);
+        float lineY = y + height - 105f;
+        if (measurement.values().isEmpty()) {
+            font.draw(batch, "Ni podatkov o meritvi", x + 14f, lineY);
+        } else {
+            for (String field : selectedMarker.source().fields) {
+                String value = measurement.values().get(field);
+                if (value == null) continue;
+                font.setColor(Color.GRAY);
+                drawPopupLine(fieldLabel(field), x + 14f, lineY, width * 0.52f);
+                font.setColor(Color.DARK_GRAY);
+                drawPopupLine(value, x + width * 0.58f, lineY, width * 0.37f);
+                lineY -= 23f;
+            }
+        }
+        batch.end();
+        font.setColor(Color.DARK_GRAY);
+    }
+
+    private static String fieldLabel(String field) {
+        return switch (field) {
+            case "temperature" -> "Temperatura";
+            case "humidity" -> "Vla?nost";
+            case "windSpeed" -> "Hitrost vetra";
+            case "windDirection" -> "Smer vetra";
+            case "precipitation" -> "Padavine";
+            case "riverName" -> "Reka";
+            case "waterLevel" -> "Vodostaj";
+            case "waterFlow" -> "Pretok";
+            case "pm10" -> "PM10";
+            case "pm2_5" -> "PM2.5";
+            case "o3" -> "O3";
+            case "co" -> "CO";
+            case "so2" -> "SO2";
+            case "airQualityIndex" -> "Indeks kakovosti zraka";
+            default -> field;
+        };
+    }
+
+    private void drawPopupLine(String text, float x, float y, float width) {
+        font.draw(batch, text, x, y, 0, text.length(), width, Align.left, false, "...");
     }
 
     private String measurementStatus(MeasurementApi.Source source) {
@@ -223,6 +392,8 @@ final class MapScreen extends ScreenAdapter {
             }
         }
         batch.end();
+        drawMarkers();
+        drawSelection();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.draw(batch, "(C) OpenStreetMap contributors", 8f, 18f);
@@ -298,8 +469,11 @@ final class MapScreen extends ScreenAdapter {
         for (Texture tile : tiles.values()) tile.dispose();
         tiles.clear();
         font.dispose();
+        shapes.dispose();
         batch.dispose();
     }
+
+    private record StationMarker(MeasurementApi.Source source, MeasurementApi.Measurement measurement) { }
 
     private record TileKey(int zoom, int x, int y) { }
 }
