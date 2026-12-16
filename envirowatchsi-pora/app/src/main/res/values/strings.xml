@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">EnviroWatchSI</string>
+    <string name="home_description">Zajem in objava okoljskih podatkov</string>
+    <string name="capture">Zajem podatkov</string>
+    <string name="simulation">Simulacija</string>
+    <string name="event">Objava dogodka</string>
+    <string name="capture_pending">Zajem bo na voljo po nastavitvi senzorjev.</string>
+    <string name="simulation_pending">Simulacija podatkov je v pripravi.</string>
+    <string name="event_pending">Objava dogodkov je v pripravi.</string>
+    <string name="back_home">Nazaj na začetni zaslon</string>
+</resources>
