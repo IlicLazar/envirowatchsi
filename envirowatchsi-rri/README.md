@@ -13,10 +13,11 @@ zemljevida in upravljanje kamere.
 
 ## Podatki o meritvah
 
-Ob zagonu aplikacija v ozadju prebere meritve z obstoječih poti
-`/api/meteo`, `/api/hydro` in `/api/air-quality`. Na zemljevidu je za vsak
-vir prikazano število naloženih meritev ali napaka. Podatki postaj so
-pripravljeni za prikaz oznak.
+Aplikacija v ozadju prebere meritve z obstoječih poti
+`/api/meteo`, `/api/hydro` in `/api/air-quality` ter jih osveži vsakih
+30 sekund. Ko se vrednosti zadnje meritve spremenijo, se oznaka postaje
+za kratek čas poveča. Ob napaki ostanejo na zemljevidu zadnje uspešno
+naložene meritve.
 
 Za lokalni API nastavi osnovni naslov pred zagonom:
 

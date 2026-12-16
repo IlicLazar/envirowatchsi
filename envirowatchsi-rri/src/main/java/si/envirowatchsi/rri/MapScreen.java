@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 final class MapScreen extends ScreenAdapter {
     private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
@@ -60,6 +61,8 @@ final class MapScreen extends ScreenAdapter {
     private final Matrix4 screenProjection = new Matrix4();
     private final Vector3 markerPosition = new Vector3();
     private static final float MARKER_RADIUS = 7f;
+    private static final long REFRESH_INTERVAL = TimeUnit.SECONDS.toNanos(30);
+    private static final long PULSE_DURATION = TimeUnit.MILLISECONDS.toNanos(900);
     private final BitmapFont font = createFont(15);
     private final BitmapFont smallFont = createFont(13);
     private final OrthographicCamera camera = new OrthographicCamera();
@@ -74,7 +77,9 @@ final class MapScreen extends ScreenAdapter {
             new EnumMap<>(MeasurementApi.Source.class);
     private final Set<MeasurementApi.Source> failedMeasurements = new HashSet<>();
     private final Set<MeasurementApi.Source> activeSources = EnumSet.allOf(MeasurementApi.Source.class);
-    private boolean measurementsRequested;
+    private final Set<MeasurementApi.Source> loadingMeasurements = EnumSet.noneOf(MeasurementApi.Source.class);
+    private final MeasurementApi measurementApi = new MeasurementApi();
+    private long nextRefresh = System.nanoTime();
     private final List<StationMarker> markers = new ArrayList<>();
     private StationMarker selectedMarker;
     private Set<TileKey> visible = new HashSet<>();
@@ -161,29 +166,34 @@ final class MapScreen extends ScreenAdapter {
     @Override
     public void show() {
         Gdx.input.setInputProcessor(mapInput);
-        if (!measurementsRequested) {
-            measurementsRequested = true;
-            MeasurementApi api = new MeasurementApi();
-            for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
-                measurementLoader.execute(() -> loadMeasurements(api, source));
+    }
+
+    private void refreshMeasurements(long now) {
+        if (now - nextRefresh < 0) return;
+        nextRefresh = now + REFRESH_INTERVAL;
+        for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
+            if (loadingMeasurements.add(source)) {
+                measurementLoader.execute(() -> loadMeasurements(source));
             }
         }
     }
 
-    private void loadMeasurements(MeasurementApi api, MeasurementApi.Source source) {
+    private void loadMeasurements(MeasurementApi.Source source) {
         try {
-            List<MeasurementApi.Measurement> loaded = api.load(source);
+            List<MeasurementApi.Measurement> loaded = measurementApi.load(source);
             Gdx.app.postRunnable(() -> {
                 if (disposed) return;
+                loadingMeasurements.remove(source);
+                failedMeasurements.remove(source);
                 measurements.put(source, loaded);
                 updateMarkers(source, loaded);
-                Gdx.app.log("MeasurementApi", source.label + ": " + loaded.size() + " meritev");
             });
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException exception) {
             Gdx.app.postRunnable(() -> {
                 if (disposed) return;
+                loadingMeasurements.remove(source);
                 failedMeasurements.add(source);
                 Gdx.app.error("MeasurementApi", "Napaka pri nalaganju: " + source.label, exception);
             });
@@ -201,21 +211,43 @@ final class MapScreen extends ScreenAdapter {
                 latest.put(key, measurement);
             }
         }
+        Map<String, StationMarker> previousMarkers = new HashMap<>();
+        for (StationMarker marker : markers) {
+            if (marker.source() == source) previousMarkers.put(marker.stationKey(), marker);
+        }
         markers.removeIf(marker -> marker.source() == source);
-        for (MeasurementApi.Measurement measurement : latest.values()) {
-            markers.add(new StationMarker(source, measurement));
+
+        String selectedKey = null;
+        if (selectedMarker != null && selectedMarker.source() == source) {
+            selectedKey = selectedMarker.stationKey();
+            selectedMarker = null;
+        }
+        long now = System.nanoTime();
+        for (var entry : latest.entrySet()) {
+            String key = entry.getKey();
+            MeasurementApi.Measurement measurement = entry.getValue();
+            StationMarker previous = previousMarkers.get(key);
+            long pulseEnd = now;
+            if (previous != null) {
+                pulseEnd = previous.measurement().values().equals(measurement.values())
+                        ? previous.pulseEnd() : now + PULSE_DURATION;
+            }
+            StationMarker marker = new StationMarker(source, key, measurement, pulseEnd);
+            markers.add(marker);
+            if (key.equals(selectedKey)) selectedMarker = marker;
         }
     }
 
     private void selectMarker(int screenX, int screenY) {
         List<StationMarker> hits = new ArrayList<>();
-        float radiusSquared = (MARKER_RADIUS + 4f) * (MARKER_RADIUS + 4f);
+        long now = System.nanoTime();
         for (StationMarker marker : markers) {
             if (!activeSources.contains(marker.source())) continue;
             projectMarker(marker);
             float dx = markerPosition.x - screenX;
             float dy = markerPosition.y - (Gdx.graphics.getHeight() - screenY);
-            if (dx * dx + dy * dy <= radiusSquared) hits.add(marker);
+            float hitRadius = markerRadius(marker, now) + 4f;
+            if (dx * dx + dy * dy <= hitRadius * hitRadius) hits.add(marker);
         }
         if (hits.isEmpty()) {
             selectedMarker = null;
@@ -239,19 +271,28 @@ final class MapScreen extends ScreenAdapter {
         };
     }
 
-    private void drawMarkers() {
+    private static float markerRadius(StationMarker marker, long now) {
+        long remaining = marker.pulseEnd() - now;
+        if (remaining <= 0) return MARKER_RADIUS;
+        float progress = 1f - (float) remaining / PULSE_DURATION;
+        return MARKER_RADIUS * (1f + 0.8f * MathUtils.sin(MathUtils.PI * progress));
+    }
+
+    private void drawMarkers(long now) {
         screenProjection.setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         for (StationMarker marker : markers) {
             if (!activeSources.contains(marker.source())) continue;
             projectMarker(marker);
-            if (markerPosition.x < -MARKER_RADIUS || markerPosition.x > Gdx.graphics.getWidth() + MARKER_RADIUS
-                    || markerPosition.y < -MARKER_RADIUS || markerPosition.y > Gdx.graphics.getHeight() + MARKER_RADIUS) continue;
+            float radius = markerRadius(marker, now);
+            float outerRadius = radius + 2f;
+            if (markerPosition.x < -outerRadius || markerPosition.x > Gdx.graphics.getWidth() + outerRadius
+                    || markerPosition.y < -outerRadius || markerPosition.y > Gdx.graphics.getHeight() + outerRadius) continue;
             shapes.setColor(marker.equals(selectedMarker) ? Color.GOLD : Color.WHITE);
-            shapes.circle(markerPosition.x, markerPosition.y, MARKER_RADIUS + 2f, 16);
+            shapes.circle(markerPosition.x, markerPosition.y, outerRadius, 16);
             shapes.setColor(markerColor(marker.source()));
-            shapes.circle(markerPosition.x, markerPosition.y, MARKER_RADIUS, 16);
+            shapes.circle(markerPosition.x, markerPosition.y, radius, 16);
         }
         shapes.end();
     }
@@ -444,6 +485,8 @@ final class MapScreen extends ScreenAdapter {
 
     @Override
     public void render(float delta) {
+        long now = System.nanoTime();
+        refreshMeasurements(now);
         ScreenUtils.clear(0.93f, 0.95f, 0.94f, 1f);
         camera.update();
         int zoom = MathUtils.clamp(Math.round(BASE_ZOOM - (float) (Math.log(camera.zoom) / Math.log(2))),
@@ -485,7 +528,7 @@ final class MapScreen extends ScreenAdapter {
             }
         }
         batch.end();
-        drawMarkers();
+        drawMarkers(now);
         drawSelection();
         drawFilters();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
@@ -563,7 +606,8 @@ final class MapScreen extends ScreenAdapter {
         batch.dispose();
     }
 
-    private record StationMarker(MeasurementApi.Source source, MeasurementApi.Measurement measurement) { }
+    private record StationMarker(MeasurementApi.Source source, String stationKey,
+                                 MeasurementApi.Measurement measurement, long pulseEnd) { }
 
     private record TileKey(int zoom, int x, int y) { }
 }
