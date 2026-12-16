@@ -24,6 +24,7 @@ import java.net.URL;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +38,12 @@ import java.util.concurrent.Executors;
 final class MapScreen extends ScreenAdapter {
     private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
             .withZone(ZoneId.of("Europe/Ljubljana"));
+    private static final float FILTER_LEFT = 16f;
+    private static final float FILTER_TOP = 16f;
+    private static final float FILTER_WIDTH = 242f;
+    private static final float FILTER_HEADER_HEIGHT = 54f;
+    private static final float FILTER_ROW_HEIGHT = 39f;
+    private static final float FILTER_BOTTOM_PADDING = 9f;
     private static final int BASE_ZOOM = 7;
     private static final int TILE_SIZE = 256;
     private static final int MIN_TILE_ZOOM = 6;
@@ -53,7 +60,8 @@ final class MapScreen extends ScreenAdapter {
     private final Matrix4 screenProjection = new Matrix4();
     private final Vector3 markerPosition = new Vector3();
     private static final float MARKER_RADIUS = 7f;
-    private final BitmapFont font = createFont();
+    private final BitmapFont font = createFont(15);
+    private final BitmapFont smallFont = createFont(13);
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Vector3 beforeZoom = new Vector3();
     private final Vector3 afterZoom = new Vector3();
@@ -65,6 +73,7 @@ final class MapScreen extends ScreenAdapter {
     private final Map<MeasurementApi.Source, List<MeasurementApi.Measurement>> measurements =
             new EnumMap<>(MeasurementApi.Source.class);
     private final Set<MeasurementApi.Source> failedMeasurements = new HashSet<>();
+    private final Set<MeasurementApi.Source> activeSources = EnumSet.allOf(MeasurementApi.Source.class);
     private boolean measurementsRequested;
     private final List<StationMarker> markers = new ArrayList<>();
     private StationMarker selectedMarker;
@@ -78,10 +87,13 @@ final class MapScreen extends ScreenAdapter {
         private int lastX, lastY;
         private int startX, startY;
         private boolean moved;
+        private MeasurementApi.Source pressedFilter;
 
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            pressedFilter = filterAt(x, y);
+            if (pressedFilter != null) return true;
             dragging = true;
             lastX = startX = x;
             lastY = startY = y;
@@ -91,6 +103,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
+            if (pressedFilter != null && pointer == 0) return true;
             if (!dragging || pointer != 0) return false;
             if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
@@ -103,6 +116,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            if (pressedFilter != null) {
+                if (pressedFilter == filterAt(x, y)) toggleFilter(pressedFilter);
+                pressedFilter = null;
+                return true;
+            }
             dragging = false;
             if (!moved) selectMarker(x, y);
             return true;
@@ -123,11 +141,11 @@ final class MapScreen extends ScreenAdapter {
         }
     };
 
-    private static BitmapFont createFont() {
+    private static BitmapFont createFont(int size) {
         FreeTypeFontGenerator generator = new FreeTypeFontGenerator(Gdx.files.classpath("fonts/DejaVuSans.ttf"));
         try {
             FreeTypeFontGenerator.FreeTypeFontParameter parameters = new FreeTypeFontGenerator.FreeTypeFontParameter();
-            parameters.size = 15;
+            parameters.size = size;
             parameters.characters = FreeTypeFontGenerator.DEFAULT_CHARS + "\u010D\u0107\u017E\u0161\u0111\u010C\u0106\u017D\u0160\u0110";
             return generator.generateFont(parameters);
         } finally {
@@ -193,6 +211,7 @@ final class MapScreen extends ScreenAdapter {
         List<StationMarker> hits = new ArrayList<>();
         float radiusSquared = (MARKER_RADIUS + 4f) * (MARKER_RADIUS + 4f);
         for (StationMarker marker : markers) {
+            if (!activeSources.contains(marker.source())) continue;
             projectMarker(marker);
             float dx = markerPosition.x - screenX;
             float dy = markerPosition.y - (Gdx.graphics.getHeight() - screenY);
@@ -225,6 +244,7 @@ final class MapScreen extends ScreenAdapter {
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         for (StationMarker marker : markers) {
+            if (!activeSources.contains(marker.source())) continue;
             projectMarker(marker);
             if (markerPosition.x < -MARKER_RADIUS || markerPosition.x > Gdx.graphics.getWidth() + MARKER_RADIUS
                     || markerPosition.y < -MARKER_RADIUS || markerPosition.y > Gdx.graphics.getHeight() + MARKER_RADIUS) continue;
@@ -243,7 +263,8 @@ final class MapScreen extends ScreenAdapter {
         int rows = Math.max(1, measurement.values().size());
         float height = 110f + rows * 23f;
         float x = 8f;
-        float y = Math.max(24f, Gdx.graphics.getHeight() - height - 70f);
+        float y = Math.max(24f, Gdx.graphics.getHeight() - height - FILTER_TOP - FILTER_HEADER_HEIGHT
+                - FILTER_ROW_HEIGHT * MeasurementApi.Source.values().length - FILTER_BOTTOM_PADDING - 12f);
 
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
@@ -308,10 +329,82 @@ final class MapScreen extends ScreenAdapter {
         font.draw(batch, text, x, y, 0, text.length(), width, Align.left, false, "...");
     }
 
+    private MeasurementApi.Source filterAt(int screenX, int screenY) {
+        if (screenX < FILTER_LEFT || screenX > FILTER_LEFT + FILTER_WIDTH) return null;
+        float offset = screenY - FILTER_TOP - FILTER_HEADER_HEIGHT;
+        int index = (int) (offset / FILTER_ROW_HEIGHT);
+        MeasurementApi.Source[] sources = MeasurementApi.Source.values();
+        return offset >= 0 && index < sources.length ? sources[index] : null;
+    }
+
+    private void toggleFilter(MeasurementApi.Source source) {
+        if (activeSources.contains(source)) {
+            activeSources.remove(source);
+            if (selectedMarker != null && selectedMarker.source() == source) selectedMarker = null;
+        } else {
+            activeSources.add(source);
+        }
+    }
+
+    private void drawFilters() {
+        MeasurementApi.Source[] sources = MeasurementApi.Source.values();
+        float panelHeight = FILTER_HEADER_HEIGHT + FILTER_ROW_HEIGHT * sources.length + FILTER_BOTTOM_PADDING;
+        float top = Gdx.graphics.getHeight() - FILTER_TOP;
+        float bottom = top - panelHeight;
+
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.72f, 0.76f, 0.74f, 1f);
+        roundedRect(FILTER_LEFT + 2f, bottom - 3f, FILTER_WIDTH, panelHeight, 8f);
+        shapes.setColor(0.99f, 1f, 0.99f, 1f);
+        roundedRect(FILTER_LEFT, bottom, FILTER_WIDTH, panelHeight, 8f);
+        shapes.setColor(0.89f, 0.92f, 0.90f, 1f);
+        shapes.rect(FILTER_LEFT + 14f, top - FILTER_HEADER_HEIGHT + 2f, FILTER_WIDTH - 28f, 1f);
+        for (int i = 0; i < sources.length; i++) {
+            MeasurementApi.Source source = sources[i];
+            float centerY = top - FILTER_HEADER_HEIGHT - (i + 0.5f) * FILTER_ROW_HEIGHT;
+            shapes.setColor(markerColor(source));
+            shapes.circle(FILTER_LEFT + 21f, centerY, 5f, 20);
+            boolean enabled = activeSources.contains(source);
+            shapes.setColor(enabled ? new Color(0.19f, 0.49f, 0.36f, 1f) : new Color(0.78f, 0.81f, 0.79f, 1f));
+            roundedRect(FILTER_LEFT + FILTER_WIDTH - 49f, centerY - 9f, 32f, 18f, 9f);
+            shapes.setColor(Color.WHITE);
+            shapes.circle(FILTER_LEFT + FILTER_WIDTH - (enabled ? 26f : 40f), centerY, 6f, 20);
+        }
+        shapes.end();
+
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        font.setColor(0.16f, 0.24f, 0.20f, 1f);
+        drawPopupLine("Prikaz meritev", FILTER_LEFT + 15f, top - 11f, FILTER_WIDTH - 30f);
+        smallFont.setColor(0.31f, 0.36f, 0.33f, 1f);
+        smallFont.draw(batch, "Vklop slojev in \u0161tevilo meritev", FILTER_LEFT + 15f, top - 32f);
+        for (int i = 0; i < sources.length; i++) {
+            MeasurementApi.Source source = sources[i];
+            float centerY = top - FILTER_HEADER_HEIGHT - (i + 0.5f) * FILTER_ROW_HEIGHT;
+            font.setColor(activeSources.contains(source) ? Color.DARK_GRAY : Color.GRAY);
+            drawPopupLine(source.label, FILTER_LEFT + 35f, centerY + 7f, 95f);
+            smallFont.setColor(0.31f, 0.36f, 0.33f, 1f);
+            smallFont.draw(batch, measurementStatus(source), FILTER_LEFT + 115f, centerY + 6f);
+        }
+        batch.end();
+        font.setColor(Color.DARK_GRAY);
+    }
+
+    private void roundedRect(float x, float y, float width, float height, float radius) {
+        shapes.rect(x + radius, y, width - 2 * radius, height);
+        shapes.rect(x, y + radius, radius, height - 2 * radius);
+        shapes.rect(x + width - radius, y + radius, radius, height - 2 * radius);
+        shapes.circle(x + radius, y + radius, radius, 20);
+        shapes.circle(x + width - radius, y + radius, radius, 20);
+        shapes.circle(x + radius, y + height - radius, radius, 20);
+        shapes.circle(x + width - radius, y + height - radius, radius, 20);
+    }
+
     private String measurementStatus(MeasurementApi.Source source) {
-        if (failedMeasurements.contains(source)) return source.label + ": napaka";
+        if (failedMeasurements.contains(source)) return "napaka";
         List<MeasurementApi.Measurement> loaded = measurements.get(source);
-        return source.label + ": " + (loaded == null ? "nalaganje ..." : loaded.size() + " meritev");
+        return loaded == null ? "..." : Integer.toString(loaded.size());
     }
 
     @Override
@@ -394,14 +487,10 @@ final class MapScreen extends ScreenAdapter {
         batch.end();
         drawMarkers();
         drawSelection();
+        drawFilters();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.draw(batch, "(C) OpenStreetMap contributors", 8f, 18f);
-        float statusY = Gdx.graphics.getHeight() - 8f;
-        for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
-            font.draw(batch, measurementStatus(source), 8f, statusY);
-            statusY -= font.getLineHeight();
-        }
         batch.end();
     }
 
@@ -469,6 +558,7 @@ final class MapScreen extends ScreenAdapter {
         for (Texture tile : tiles.values()) tile.dispose();
         tiles.clear();
         font.dispose();
+        smallFont.dispose();
         shapes.dispose();
         batch.dispose();
     }
