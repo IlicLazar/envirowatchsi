@@ -9,4 +9,10 @@
     <string name="simulation_pending">Simulacija podatkov je v pripravi.</string>
     <string name="event_pending">Objava dogodkov je v pripravi.</string>
     <string name="back_home">Nazaj na začetni zaslon</string>
+    <string name="send_test_measurement">Pošlji testno meritev</string>
+    <string name="upload_waiting">Pripravljeno za testno pošiljanje.</string>
+    <string name="upload_sending">Pošiljanje …</string>
+    <string name="upload_success">Meritev je bila uspešno poslana.</string>
+    <string name="upload_network_error">Pošiljanje ni uspelo. Preveri povezavo s strežnikom.</string>
+    <string name="upload_http_error">Strežnik je vrnil napako HTTP %1$d.</string>
 </resources>
