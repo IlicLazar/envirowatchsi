@@ -12,3 +12,26 @@ Za sestavljanje iz te mape nastavi `ANDROID_HOME` na svoj Android SDK in zaženi
 
 Na začetnem zaslonu so povezave do zajema podatkov, simulacije in objave
 dogodkov. Posamezne funkcije se dodajo v naslednjih nalogah.
+
+## Pošiljanje meritev (SCRUM-30)
+
+`MeasurementUploadClient` pošilja podatke v ozadju prek OkHttp. Kot naslov
+sprejme celotni URL prejemne poti. Zajem kamere pokliče `uploadPhoto` z
+datoteko JPEG, simulacija pa `uploadSimulation` s številčno vrednostjo.
+Povratni klic vrne status HTTP, telo odgovora in morebitno napako povezave.
+
+Predlagana pot za strežnik v SCRUM-31 je `POST /api/mobile/measurements`.
+Oba zahtevka uporabljata `multipart/form-data` in vsebujeta `topic`,
+`timestamp` (ISO 8601), `latitude` in `longitude` (decimalni stopinji).
+Fotografija vsebuje še datoteko `image` in `simulated=false`. Simulirana
+meritev vsebuje `value` in `simulated=true`. Uspešen sprejem vrne status 2xx.
+
+V debug različici lahko na zaslonu **Simulacija** s tipko **Pošlji testno
+meritev** preveriš pošiljanje brez senzorja. Emulator uporabi
+`http://127.0.0.1:3000/api/mobile/measurements` in pričakuje lokalni testni
+strežnik na vratih 3000 oziroma implementirano pot SCRUM-31.
+Pred preizkusom posreduj vrata aktivne naprave do lokalnega strežnika:
+
+```sh
+adb reverse tcp:3000 tcp:3000
+```
