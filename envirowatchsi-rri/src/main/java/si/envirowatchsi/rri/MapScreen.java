@@ -21,20 +21,24 @@ import com.badlogic.gdx.utils.Align;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.Normalizer;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 final class MapScreen extends ScreenAdapter {
     private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
@@ -45,6 +49,10 @@ final class MapScreen extends ScreenAdapter {
     private static final float FILTER_HEADER_HEIGHT = 54f;
     private static final float FILTER_ROW_HEIGHT = 39f;
     private static final float FILTER_BOTTOM_PADDING = 9f;
+    private static final float SEARCH_FIELD_HEIGHT = 36f;
+    private static final float SEARCH_ROW_HEIGHT = 32f;
+    private static final int MAX_SEARCH_RESULTS = 6;
+    private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final int BASE_ZOOM = 7;
     private static final int TILE_SIZE = 256;
     private static final int MIN_TILE_ZOOM = 6;
@@ -82,6 +90,10 @@ final class MapScreen extends ScreenAdapter {
     private long nextRefresh = System.nanoTime();
     private final List<StationMarker> markers = new ArrayList<>();
     private StationMarker selectedMarker;
+    private final StringBuilder searchQuery = new StringBuilder();
+    private List<StationMarker> searchResults = List.of();
+    private boolean searchFocused;
+    private int searchSelection;
     private Set<TileKey> visible = new HashSet<>();
     private boolean disposed;
     private boolean initialized;
@@ -92,11 +104,35 @@ final class MapScreen extends ScreenAdapter {
         private int lastX, lastY;
         private int startX, startY;
         private boolean moved;
+        private boolean pressedSearch;
+
+        @Override
+        public boolean keyDown(int keycode) {
+            return searchFocused && handleSearchKey(keycode);
+        }
+
+        @Override
+        public boolean keyTyped(char character) {
+            if (!searchFocused || Character.isISOControl(character)) return false;
+            if (searchQuery.length() < 80) {
+                searchQuery.append(character);
+                searchSelection = 0;
+                updateSearchResults();
+            }
+            return true;
+        }
         private MeasurementApi.Source pressedFilter;
 
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            pressedSearch = inSearchPanel(x, y);
+            if (pressedSearch) {
+                if (!searchFocused) searchSelection = 0;
+                searchFocused = true;
+                return true;
+            }
+            searchFocused = false;
             pressedFilter = filterAt(x, y);
             if (pressedFilter != null) return true;
             dragging = true;
@@ -108,7 +144,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
-            if (pressedFilter != null && pointer == 0) return true;
+            if ((pressedSearch || pressedFilter != null) && pointer == 0) return true;
             if (!dragging || pointer != 0) return false;
             if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
@@ -121,6 +157,14 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            if (pressedSearch) {
+                pressedSearch = false;
+                if (inSearchPanel(x, y) && y >= searchTop() + SEARCH_FIELD_HEIGHT) {
+                    int index = (int) ((y - searchTop() - SEARCH_FIELD_HEIGHT) / SEARCH_ROW_HEIGHT);
+                    selectSearchResult(index);
+                }
+                return true;
+            }
             if (pressedFilter != null) {
                 if (pressedFilter == filterAt(x, y)) toggleFilter(pressedFilter);
                 pressedFilter = null;
@@ -133,6 +177,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean scrolled(float amountX, float amountY) {
+            if (inSearchPanel(Gdx.input.getX(), Gdx.input.getY())) return true;
             beforeZoom.set(Gdx.input.getX(), Gdx.input.getY(), 0);
             camera.unproject(beforeZoom);
             camera.zoom = MathUtils.clamp(camera.zoom * (float) Math.pow(1.15, amountY),
@@ -236,6 +281,129 @@ final class MapScreen extends ScreenAdapter {
             markers.add(marker);
             if (key.equals(selectedKey)) selectedMarker = marker;
         }
+        updateSearchResults();
+    }
+
+    private static String normalizeSearch(String text) {
+        String decomposed = Normalizer.normalize(text.strip().toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        return DIACRITICS.matcher(decomposed).replaceAll("");
+    }
+
+    private void updateSearchResults() {
+        String query = normalizeSearch(searchQuery.toString());
+        searchResults = query.isEmpty() ? List.of() : markers.stream()
+                .filter(marker -> normalizeSearch(marker.measurement().stationName()).contains(query)
+                        || normalizeSearch(marker.measurement().values().getOrDefault("riverName", "")).contains(query))
+                .sorted(Comparator.<StationMarker, Boolean>comparing(marker ->
+                                !normalizeSearch(marker.measurement().stationName()).startsWith(query))
+                        .thenComparing(marker -> marker.measurement().stationName(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(StationMarker::source)
+                        .thenComparing(StationMarker::stationKey))
+                .limit(MAX_SEARCH_RESULTS)
+                .toList();
+        searchSelection = Math.min(searchSelection, Math.max(0, searchResults.size() - 1));
+    }
+
+    private boolean handleSearchKey(int keycode) {
+        switch (keycode) {
+            case Input.Keys.ESCAPE -> searchFocused = false;
+            case Input.Keys.ENTER, Input.Keys.NUMPAD_ENTER -> selectSearchResult(searchSelection);
+            case Input.Keys.UP -> searchSelection = Math.max(0, searchSelection - 1);
+            case Input.Keys.DOWN -> searchSelection = Math.min(Math.max(0, searchResults.size() - 1),
+                    searchSelection + 1);
+            case Input.Keys.BACKSPACE -> {
+                if (!searchQuery.isEmpty()) {
+                    int end = searchQuery.length();
+                    searchQuery.delete(searchQuery.offsetByCodePoints(end, -1), end);
+                    searchSelection = 0;
+                    updateSearchResults();
+                }
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    private void selectSearchResult(int index) {
+        if (index < 0 || index >= searchResults.size()) return;
+        StationMarker marker = searchResults.get(index);
+        activeSources.add(marker.source());
+        selectedMarker = marker;
+        searchFocused = false;
+        searchQuery.setLength(0);
+        searchSelection = 0;
+        updateSearchResults();
+
+        var measurement = marker.measurement();
+        camera.position.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
+        camera.zoom = Math.min(camera.zoom, 0.35f);
+        constrainCamera();
+    }
+
+    private float searchWidth() {
+        return Math.max(1f, Math.min(290f, Gdx.graphics.getWidth() - 2f * FILTER_LEFT));
+    }
+
+    private float searchLeft() {
+        return Gdx.graphics.getWidth() - FILTER_LEFT - searchWidth();
+    }
+
+    private float searchTop() {
+        if (searchLeft() >= FILTER_LEFT + FILTER_WIDTH + 8f) return FILTER_TOP;
+        return FILTER_TOP + FILTER_HEADER_HEIGHT
+                + FILTER_ROW_HEIGHT * MeasurementApi.Source.values().length + FILTER_BOTTOM_PADDING + 8f;
+    }
+
+    private int searchRows() {
+        return searchFocused && !searchQuery.toString().isBlank() ? Math.max(1, searchResults.size()) : 0;
+    }
+
+    private boolean inSearchPanel(int x, int y) {
+        return x >= searchLeft() && x <= searchLeft() + searchWidth()
+                && y >= searchTop() && y < searchTop() + SEARCH_FIELD_HEIGHT + searchRows() * SEARCH_ROW_HEIGHT;
+    }
+
+    private void drawSearch() {
+        float x = searchLeft();
+        float top = Gdx.graphics.getHeight() - searchTop();
+        float width = searchWidth();
+        int rows = searchRows();
+        float height = SEARCH_FIELD_HEIGHT + rows * SEARCH_ROW_HEIGHT;
+
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.72f, 0.76f, 0.74f, 1f);
+        shapes.rect(x + 2f, top - height - 2f, width, height);
+        shapes.setColor(Color.WHITE);
+        shapes.rect(x, top - height, width, height);
+        if (searchFocused) {
+            shapes.setColor(0.19f, 0.49f, 0.36f, 1f);
+            shapes.rect(x, top - SEARCH_FIELD_HEIGHT, width, 2f);
+        }
+        if (rows > 0 && !searchResults.isEmpty()) {
+            shapes.setColor(0.89f, 0.95f, 0.91f, 1f);
+            shapes.rect(x, top - SEARCH_FIELD_HEIGHT - (searchSelection + 1) * SEARCH_ROW_HEIGHT,
+                    width, SEARCH_ROW_HEIGHT);
+        }
+        shapes.end();
+
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        font.setColor(searchQuery.isEmpty() ? Color.GRAY : Color.DARK_GRAY);
+        String label = searchQuery.isEmpty() ? "Poišči merilno postajo" : searchQuery.toString();
+        drawPopupLine(label, x + 12f, top - 10f, width - 24f);
+        font.setColor(Color.DARK_GRAY);
+        if (rows > 0 && searchResults.isEmpty()) {
+            drawPopupLine("Ni zadetkov", x + 12f, top - SEARCH_FIELD_HEIGHT - 8f, width - 24f);
+        } else {
+            for (int i = 0; i < rows; i++) {
+                StationMarker marker = searchResults.get(i);
+                String result = marker.measurement().stationName() + " (" + marker.source().label + ")";
+                drawPopupLine(result, x + 12f, top - SEARCH_FIELD_HEIGHT - i * SEARCH_ROW_HEIGHT - 8f,
+                        width - 24f);
+            }
+        }
+        batch.end();
     }
 
     private void selectMarker(int screenX, int screenY) {
@@ -531,6 +699,7 @@ final class MapScreen extends ScreenAdapter {
         drawMarkers(now);
         drawSelection();
         drawFilters();
+        drawSearch();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.draw(batch, "(C) OpenStreetMap contributors", 8f, 18f);
