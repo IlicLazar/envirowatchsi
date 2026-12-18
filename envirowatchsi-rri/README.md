@@ -32,3 +32,9 @@ Prenesene ploščice OpenStreetMap se shranijo v uporabnikovo mapo
 Ob ponovnem prikazu ali zagonu aplikacije se veljavne ploščice preberejo s
 diska. Po poteku veljavnosti aplikacija preveri, ali je na voljo novejša različica.
 Če povezava ni na voljo, uporabi shranjeno ploščico, kadar ta obstaja.
+
+## Uporabniške nastavitve zemljevida
+
+Aplikacija si zapomni zadnji položaj zemljevida, povečavo in vklopljene sloje
+meritev. Nastavitve se shranijo lokalno za trenutnega uporabnika in se ob
+naslednjem zagonu obnovijo. Ob prvem zagonu so vklopljeni vsi sloji.

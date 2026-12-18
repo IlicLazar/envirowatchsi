@@ -3,6 +3,7 @@ package si.envirowatchsi.rri;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
@@ -72,6 +73,7 @@ final class MapScreen extends ScreenAdapter {
     private final BitmapFont font = createFont(15);
     private final BitmapFont smallFont = createFont(13);
     private final OrthographicCamera camera = new OrthographicCamera();
+    private final Preferences preferences = Gdx.app.getPreferences("envirowatchsi-map");
     private final Vector3 beforeZoom = new Vector3();
     private final Vector3 afterZoom = new Vector3();
     private final Map<TileKey, Texture> tiles = new HashMap<>();
@@ -171,6 +173,7 @@ final class MapScreen extends ScreenAdapter {
             }
             dragging = false;
             if (!moved) selectMarker(x, y);
+            saveMapSettings();
             return true;
         }
 
@@ -186,6 +189,7 @@ final class MapScreen extends ScreenAdapter {
             camera.unproject(afterZoom);
             camera.translate(beforeZoom.x - afterZoom.x, beforeZoom.y - afterZoom.y);
             constrainCamera();
+            saveMapSettings();
             return true;
         }
     };
@@ -204,7 +208,13 @@ final class MapScreen extends ScreenAdapter {
 
     MapScreen() {
         font.setColor(Color.DARK_GRAY);
-        camera.position.set(worldX(15.0), worldY(46.15), 0);
+        float x = preferences.getFloat("map.x", worldX(15.0));
+        float y = preferences.getFloat("map.y", worldY(46.15));
+        camera.position.set(Float.isFinite(x) ? x : worldX(15.0),
+                Float.isFinite(y) ? y : worldY(46.15), 0);
+        for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
+            if (!preferences.getBoolean("filter." + source.name(), true)) activeSources.remove(source);
+        }
     }
 
     @Override
@@ -337,6 +347,7 @@ final class MapScreen extends ScreenAdapter {
         camera.position.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
         camera.zoom = Math.min(camera.zoom, 0.35f);
         constrainCamera();
+        saveMapSettings();
     }
 
     private float searchWidth() {
@@ -552,6 +563,18 @@ final class MapScreen extends ScreenAdapter {
         } else {
             activeSources.add(source);
         }
+        saveMapSettings();
+    }
+
+    private void saveMapSettings() {
+        if (!initialized) return;
+        preferences.putFloat("map.x", camera.position.x);
+        preferences.putFloat("map.y", camera.position.y);
+        preferences.putFloat("map.zoom", camera.zoom);
+        for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
+            preferences.putBoolean("filter." + source.name(), activeSources.contains(source));
+        }
+        preferences.flush();
     }
 
     private void drawFilters() {
@@ -628,8 +651,11 @@ final class MapScreen extends ScreenAdapter {
         maxCameraZoom = Math.max((EAST - WEST) / width, (NORTH - SOUTH) / height);
         maxCameraZoom = Math.max(MIN_CAMERA_ZOOM, maxCameraZoom);
         if (!initialized) {
-            camera.zoom = Math.min(maxCameraZoom, Math.max((worldX(16.8) - worldX(13.2)) / width,
+            float defaultZoom = Math.min(maxCameraZoom, Math.max((worldX(16.8) - worldX(13.2)) / width,
                     (worldY(46.95) - worldY(45.35)) / height));
+            float savedZoom = preferences.getFloat("map.zoom", defaultZoom);
+            camera.zoom = Float.isFinite(savedZoom) && savedZoom > 0f
+                    ? MathUtils.clamp(savedZoom, MIN_CAMERA_ZOOM, maxCameraZoom) : defaultZoom;
             initialized = true;
         } else {
             camera.zoom = MathUtils.clamp(camera.zoom, MIN_CAMERA_ZOOM, maxCameraZoom);
@@ -745,6 +771,7 @@ final class MapScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
+        saveMapSettings();
         disposed = true;
         downloader.shutdownNow();
         measurementLoader.shutdownNow();
