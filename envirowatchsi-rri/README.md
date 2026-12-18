@@ -24,3 +24,11 @@ Za lokalni API nastavi osnovni naslov pred zagonom:
 ```sh
 ENVIROWATCHSI_API_URL=http://localhost:3000 ./gradlew run
 ```
+
+## Predpomnjenje zemljevida
+
+Prenesene ploščice OpenStreetMap se shranijo v uporabnikovo mapo
+`.envirowatchsi/map-tiles`, ločeno po stopnji povečave in koordinatah ploščice.
+Ob ponovnem prikazu ali zagonu aplikacije se veljavne ploščice preberejo s
+diska. Po poteku veljavnosti aplikacija preveri, ali je na voljo novejša različica.
+Če povezava ni na voljo, uporabi shranjeno ploščico, kadar ta obstaja.

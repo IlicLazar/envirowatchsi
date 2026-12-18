@@ -19,8 +19,6 @@ import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.Align;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.text.Normalizer;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -79,6 +77,7 @@ final class MapScreen extends ScreenAdapter {
     private final Map<TileKey, Texture> tiles = new HashMap<>();
     private final Set<TileKey> requested = new HashSet<>();
     private final Map<TileKey, Long> failedUntil = new HashMap<>();
+    private final MapTileCache tileCache = new MapTileCache();
     private final ExecutorService downloader = Executors.newFixedThreadPool(3);
     private final ExecutorService measurementLoader = Executors.newFixedThreadPool(3);
     private final Map<MeasurementApi.Source, List<MeasurementApi.Measurement>> measurements =
@@ -710,7 +709,7 @@ final class MapScreen extends ScreenAdapter {
         if (requested.contains(key) || System.currentTimeMillis() < failedUntil.getOrDefault(key, 0L)) return;
         requested.add(key);
         downloader.execute(() -> {
-            byte[] data = downloadTile(key);
+            byte[] data = tileCache.load(key.zoom, key.x, key.y);
             Gdx.app.postRunnable(() -> {
                 requested.remove(key);
                 if (disposed || !visible.contains(key)) return;
@@ -726,30 +725,12 @@ final class MapScreen extends ScreenAdapter {
                         pixmap.dispose();
                     }
                 } catch (RuntimeException exception) {
+                    tileCache.invalidate(key.zoom, key.x, key.y);
                     Gdx.app.error("MapScreen", "Could not decode map tile " + key, exception);
                     failedUntil.put(key, System.currentTimeMillis() + 10000);
                 }
             });
         });
-    }
-
-    private static byte[] downloadTile(TileKey key) {
-        HttpURLConnection connection = null;
-        try {
-            URL url = new URL("https://tile.openstreetmap.org/" + key.zoom + "/" + key.x + "/" + key.y + ".png");
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestProperty("User-Agent", "EnviroWatchSI/1.0 (educational desktop map)");
-            connection.setConnectTimeout(5000);
-            connection.setReadTimeout(5000);
-            try (java.io.InputStream input = connection.getInputStream()) {
-                return input.readAllBytes();
-            }
-        } catch (IOException exception) {
-            Gdx.app.error("MapScreen", "Could not load map tile " + key, exception);
-            return null;
-        } finally {
-            if (connection != null) connection.disconnect();
-        }
     }
 
     private static float worldX(double longitude) {
