@@ -1,5 +1,5 @@
 package lexer
-import geojson.GeoJsonConverter
+import geojson.DslMapExport
 import geojson.GeoJsonSerializer
 import parser.Parser
 import ast.AstPrinter
@@ -69,9 +69,6 @@ private fun printGeoJson(args: Array<String>) {
     }
 
     val source = Files.readString(Path.of(args[1]))
-    val ast = Parser(Lexer(source).tokenize()).parse()
-    SemanticValidator.validateOrThrow(ast)
-
-    val featureCollection = GeoJsonConverter.convert(ast)
+    val featureCollection = DslMapExport.convert(source)
     println(GeoJsonSerializer.serialize(featureCollection))
 }

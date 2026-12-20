@@ -1,0 +1,11 @@
+city "Ljubljana" {
+    station "DSL Ljubljana Center" type air at (14.505,46.050);
+    station "DSL Vič" type air at (14.477,46.040);
+    meteoStation "DSL Bežigrad" at (14.512,46.065) {
+        source "ARSO";
+        temperature 15.0 unit "C";
+    };
+    area "Območje Ljubljana" polygon (
+        (14.460,46.025), (14.560,46.025), (14.560,46.095), (14.460,46.095)
+    );
+}

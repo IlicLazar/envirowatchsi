@@ -3,6 +3,12 @@ plugins {
     application
 }
 
+group = "si.envirowatchsi"
+
+kotlin {
+    jvmToolchain(17)
+}
+
 application {
     mainClass.set("lexer.MainKt")
 }
