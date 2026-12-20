@@ -38,3 +38,16 @@ diska. Po poteku veljavnosti aplikacija preveri, ali je na voljo novejša razli�
 Aplikacija si zapomni zadnji položaj zemljevida, povečavo in vklopljene sloje
 meritev. Nastavitve se shranijo lokalno za trenutnega uporabnika in se ob
 naslednjem zagonu obnovijo. Ob prvem zagonu so vklopljeni vsi sloji.
+
+## Prikaz podatkov iz DSL
+
+Za prikaz postaj in območij iz datoteke `.irl` iz te mape zaženi:
+
+```sh
+ENVIROWATCHSI_DSL_FILE=../envirowatchsi-dsl/examples/map-overlay.irl ./gradlew run
+```
+
+Aplikacija uporabi obstoječi DSL modul za razčlenjevanje, validacijo in
+pretvorbo v GeoJSON. Vijolični kvadrati označujejo postaje, vijolične črte
+pa meje območij. Primer prikazuje podatke v Ljubljani in se naloži
+neodvisno od povezave z API-jem za meritve.

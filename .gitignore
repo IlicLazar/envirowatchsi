@@ -11,3 +11,4 @@ build/
 **/.gradle/
 envirowatchsi-dsl/bin/
 envirowatchsi-desktop/desktopApp/bin/
+envirowatchsi-dsl/.kotlin/

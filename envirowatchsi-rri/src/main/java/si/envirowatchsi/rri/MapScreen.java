@@ -71,6 +71,7 @@ final class MapScreen extends ScreenAdapter {
     private static final long REFRESH_INTERVAL = TimeUnit.SECONDS.toNanos(30);
     private static final long PULSE_DURATION = TimeUnit.MILLISECONDS.toNanos(900);
     private final BitmapFont font = createFont(15);
+    private final DslMapLayer dslLayer = DslMapLayer.load(System.getenv("ENVIROWATCHSI_DSL_FILE"));
     private final BitmapFont smallFont = createFont(13);
     private final OrthographicCamera camera = new OrthographicCamera();
     private final Preferences preferences = Gdx.app.getPreferences("envirowatchsi-map");
@@ -721,7 +722,9 @@ final class MapScreen extends ScreenAdapter {
             }
         }
         batch.end();
+        dslLayer.drawGeometry(shapes, camera);
         drawMarkers(now);
+        dslLayer.drawLabels(batch, smallFont, camera, screenProjection);
         drawSelection();
         drawFilters();
         drawSearch();
@@ -759,11 +762,11 @@ final class MapScreen extends ScreenAdapter {
         });
     }
 
-    private static float worldX(double longitude) {
+    static float worldX(double longitude) {
         return (float) ((longitude + 180d) / 360d * WORLD_SIZE);
     }
 
-    private static float worldY(double latitude) {
+    static float worldY(double latitude) {
         double radians = Math.toRadians(latitude);
         double y = (1d - Math.log(Math.tan(radians) + 1d / Math.cos(radians)) / Math.PI) / 2d;
         return (float) ((1d - y) * WORLD_SIZE);

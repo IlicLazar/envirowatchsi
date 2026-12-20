@@ -1,1 +1,3 @@
 rootProject.name = 'envirowatchsi-rri'
+
+includeBuild('../envirowatchsi-dsl')
