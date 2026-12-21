@@ -447,6 +447,7 @@ final class MapScreen extends ScreenAdapter {
             case WEATHER -> Color.ORANGE;
             case WATER -> Color.BLUE;
             case AIR -> Color.FOREST;
+            case MOBILE -> Color.TEAL;
         };
     }
 
@@ -527,6 +528,8 @@ final class MapScreen extends ScreenAdapter {
 
     private static String fieldLabel(String field) {
         return switch (field) {
+            case "topic" -> "Tema";
+            case "value" -> "Vrednost";
             case "temperature" -> "Temperatura";
             case "humidity" -> "Vla?nost";
             case "windSpeed" -> "Hitrost vetra";

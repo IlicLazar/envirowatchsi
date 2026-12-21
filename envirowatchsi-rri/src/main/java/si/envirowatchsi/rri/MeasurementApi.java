@@ -23,7 +23,8 @@ final class MeasurementApi {
     enum Source {
         WEATHER("Vreme", "meteo", "temperature", "humidity", "windSpeed", "windDirection", "precipitation"),
         WATER("Vode", "hydro", "riverName", "waterLevel", "waterFlow"),
-        AIR("Zrak", "air-quality", "pm10", "pm2_5", "o3", "co", "so2", "airQualityIndex");
+        AIR("Zrak", "air-quality", "pm10", "pm2_5", "o3", "co", "so2", "airQualityIndex"),
+        MOBILE("Android", "mobile/measurements", "topic", "value");
 
         final String label;
         final String route;
