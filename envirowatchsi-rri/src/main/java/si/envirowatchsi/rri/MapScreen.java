@@ -22,6 +22,7 @@ import com.badlogic.gdx.utils.Align;
 
 import java.io.IOException;
 import java.text.Normalizer;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
@@ -114,6 +115,13 @@ final class MapScreen extends ScreenAdapter {
     private boolean disposed;
     private boolean initialized;
     private boolean darkMode;
+    private static final List<CloudScenario> CLOUD_SCENARIOS = List.of(
+            new CloudScenario(5, "Jasno"),
+            new CloudScenario(25, "Malo oblačno"),
+            new CloudScenario(55, "Delno oblačno"),
+            new CloudScenario(80, "Pretežno oblačno"),
+            new CloudScenario(95, "Oblačno"));
+    private int cloudScenarioIndex;
     private float maxCameraZoom;
 
     private final InputAdapter mapInput = new InputAdapter() {
@@ -123,6 +131,7 @@ final class MapScreen extends ScreenAdapter {
         private boolean moved;
         private boolean pressedSearch;
         private boolean pressedTheme;
+        private boolean pressedSimulation;
 
         @Override
         public boolean keyDown(int keycode) {
@@ -144,6 +153,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            pressedSimulation = inSimulationButton(x, y);
+            if (pressedSimulation) {
+                searchFocused = false;
+                return true;
+            }
             pressedTheme = inThemeButton(x, y);
             if (pressedTheme) {
                 searchFocused = false;
@@ -167,7 +181,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
-            if ((pressedTheme || pressedSearch || pressedFilter != null) && pointer == 0) return true;
+            if ((pressedSimulation || pressedTheme || pressedSearch || pressedFilter != null) && pointer == 0) return true;
             if (!dragging || pointer != 0) return false;
             if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
@@ -180,6 +194,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            if (pressedSimulation) {
+                pressedSimulation = false;
+                if (inSimulationButton(x, y)) advanceCloudSimulation();
+                return true;
+            }
             if (pressedTheme) {
                 pressedTheme = false;
                 if (inThemeButton(x, y)) toggleTheme();
@@ -206,7 +225,8 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean scrolled(float amountX, float amountY) {
-            if (inThemeButton(Gdx.input.getX(), Gdx.input.getY())
+            if (inSimulationButton(Gdx.input.getX(), Gdx.input.getY())
+                    || inThemeButton(Gdx.input.getX(), Gdx.input.getY())
                     || inSearchPanel(Gdx.input.getX(), Gdx.input.getY())) return true;
             beforeZoom.set(Gdx.input.getX(), Gdx.input.getY(), 0);
             camera.unproject(beforeZoom);
@@ -255,7 +275,7 @@ final class MapScreen extends ScreenAdapter {
         if (now - nextRefresh < 0) return;
         nextRefresh = now + REFRESH_INTERVAL;
         for (MeasurementApi.Source source : MeasurementApi.Source.values()) {
-            if (loadingMeasurements.add(source)) {
+            if (source.route != null && loadingMeasurements.add(source)) {
                 measurementLoader.execute(() -> loadMeasurements(source));
             }
         }
@@ -409,6 +429,39 @@ final class MapScreen extends ScreenAdapter {
                 && y >= top && y <= top + THEME_BUTTON_HEIGHT;
     }
 
+    private boolean inSimulationButton(int x, int y) {
+        return inThemeButton(x, y + (int) simulationButtonOffset());
+    }
+
+    private float simulationButtonOffset() {
+        return THEME_BUTTON_HEIGHT + 8f;
+    }
+
+    private void advanceCloudSimulation() {
+        var source = MeasurementApi.Source.SIMULATION;
+        if (cloudScenarioIndex == CLOUD_SCENARIOS.size()) {
+            cloudScenarioIndex = 0;
+            measurements.remove(source);
+            updateMarkers(source, List.of());
+            return;
+        }
+
+        CloudScenario scenario = CLOUD_SCENARIOS.get(cloudScenarioIndex++);
+        var measurement = new MeasurementApi.Measurement("local-cloud-demo", "Simulacija · Ljubljana",
+                46.0569, 14.5058, Instant.now(),
+                Map.of("cloudCover", scenario.percentage() + " %", "cloudClass", scenario.label()));
+        List<MeasurementApi.Measurement> loaded = List.of(measurement);
+        activeSources.add(source);
+        measurements.put(source, loaded);
+        updateMarkers(source, loaded);
+        selectedMarker = markers.get(markers.size() - 1);
+        camera.position.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
+        camera.zoom = Math.min(camera.zoom, 0.35f);
+        constrainCamera();
+    }
+
+    private record CloudScenario(int percentage, String label) { }
+
     private void toggleTheme() {
         darkMode = !darkMode;
         preferences.putBoolean("theme.dark", darkMode);
@@ -423,9 +476,9 @@ final class MapScreen extends ScreenAdapter {
         return darkMode ? DARK_MUTED : Color.GRAY;
     }
 
-    private void drawThemeButton() {
+    private void drawMapButton(String label, float offset) {
         float x = Gdx.graphics.getWidth() - THEME_BUTTON_MARGIN - THEME_BUTTON_WIDTH;
-        float y = THEME_BUTTON_MARGIN;
+        float y = THEME_BUTTON_MARGIN + offset;
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
@@ -436,7 +489,7 @@ final class MapScreen extends ScreenAdapter {
         batch.setProjectionMatrix(screenProjection);
         batch.begin();
         font.setColor(textColor());
-        drawPopupLine(darkMode ? "Svetli način" : "Temni način", x + 13f,
+        drawPopupLine(label, x + 13f,
                 y + THEME_BUTTON_HEIGHT - 11f, THEME_BUTTON_WIDTH - 26f);
         batch.end();
     }
@@ -515,6 +568,7 @@ final class MapScreen extends ScreenAdapter {
             case WATER -> darkMode ? DARK_WATER : Color.BLUE;
             case AIR -> darkMode ? DARK_AIR : Color.FOREST;
             case MOBILE -> darkMode ? DARK_MOBILE : Color.TEAL;
+            case SIMULATION -> darkMode ? Color.SKY : Color.NAVY;
         };
     }
 
@@ -542,6 +596,37 @@ final class MapScreen extends ScreenAdapter {
             shapes.circle(markerPosition.x, markerPosition.y, radius, 16);
         }
         shapes.end();
+    }
+
+    private void drawSimulationLabel() {
+        var source = MeasurementApi.Source.SIMULATION;
+        if (!activeSources.contains(source)) return;
+        List<MeasurementApi.Measurement> loaded = measurements.get(source);
+        if (loaded == null || loaded.isEmpty()) return;
+        MeasurementApi.Measurement measurement = loaded.get(0);
+        markerPosition.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
+        camera.project(markerPosition);
+        float width = 196f;
+        float height = 28f;
+        float x = markerPosition.x + 17f;
+        float y = markerPosition.y - height / 2f;
+        if (x + width > Gdx.graphics.getWidth()) x = markerPosition.x - width - 17f;
+        if (x < 0 || y < 0 || y + height > Gdx.graphics.getHeight()
+                || markerPosition.x < 0 || markerPosition.x > Gdx.graphics.getWidth()) return;
+
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
+        roundedRect(x, y, width, height, 5f);
+        shapes.end();
+
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        font.setColor(textColor());
+        var values = measurement.values();
+        drawPopupLine(values.get("cloudClass") + " · " + values.get("cloudCover"),
+                x + 10f, y + height - 7f, width - 20f);
+        batch.end();
     }
 
     private void drawSelection() {
@@ -595,6 +680,8 @@ final class MapScreen extends ScreenAdapter {
 
     private static String fieldLabel(String field) {
         return switch (field) {
+            case "cloudCover" -> "Oblačnost";
+            case "cloudClass" -> "Razred";
             case "topic" -> "Tema";
             case "value" -> "Vrednost";
             case "temperature" -> "Temperatura";
@@ -704,6 +791,7 @@ final class MapScreen extends ScreenAdapter {
     }
 
     private String measurementStatus(MeasurementApi.Source source) {
+        if (source == MeasurementApi.Source.SIMULATION && !measurements.containsKey(source)) return "0";
         if (failedMeasurements.contains(source)) return "napaka";
         List<MeasurementApi.Measurement> loaded = measurements.get(source);
         return loaded == null ? "..." : Integer.toString(loaded.size());
@@ -797,10 +885,14 @@ final class MapScreen extends ScreenAdapter {
         dslLayer.drawGeometry(shapes, camera, darkMode);
         drawMarkers(now);
         dslLayer.drawLabels(batch, smallFont, camera, screenProjection, darkMode);
+        drawSimulationLabel();
         drawSelection();
         drawFilters();
         drawSearch();
-        drawThemeButton();
+        drawMapButton(darkMode ? "Svetli način" : "Temni način", 0);
+        String simulationLabel = cloudScenarioIndex == 0 ? "Simuliraj oblake"
+                : cloudScenarioIndex == CLOUD_SCENARIOS.size() ? "Končaj simulacijo" : "Naslednji primer";
+        drawMapButton(simulationLabel, simulationButtonOffset());
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.setColor(textColor());
