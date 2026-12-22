@@ -24,7 +24,8 @@ final class MeasurementApi {
         WEATHER("Vreme", "meteo", "temperature", "humidity", "windSpeed", "windDirection", "precipitation"),
         WATER("Vode", "hydro", "riverName", "waterLevel", "waterFlow"),
         AIR("Zrak", "air-quality", "pm10", "pm2_5", "o3", "co", "so2", "airQualityIndex"),
-        MOBILE("Android", "mobile/measurements", "topic", "value");
+        MOBILE("Android", "mobile/measurements", "topic", "value"),
+        SIMULATION("Simulacija", null, "cloudCover", "cloudClass");
 
         final String label;
         final String route;

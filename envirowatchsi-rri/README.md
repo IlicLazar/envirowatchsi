@@ -57,3 +57,10 @@ Aplikacija uporabi obstoječi DSL modul za razčlenjevanje, validacijo in
 pretvorbo v GeoJSON. Vijolični kvadrati označujejo postaje, vijolične črte
 pa meje območij. Primer prikazuje podatke v Ljubljani in se naloži
 neodvisno od povezave z API-jem za meritve.
+
+## Simulacija oblačnosti
+
+Na zemljevidu klikni **Simuliraj oblake**. Prikaže se označena simulirana
+meritev v Ljubljani. Z gumbom **Naslednji primer** preizkusi vseh pet razredov
+oblačnosti, z gumbom **Končaj simulacijo** pa odstrani meritev.
+Simulacija deluje lokalno in podatkov ne pošilja na strežnik.
