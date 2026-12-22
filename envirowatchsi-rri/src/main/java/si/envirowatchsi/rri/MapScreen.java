@@ -6,6 +6,7 @@ import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.Preferences;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
@@ -50,6 +51,19 @@ final class MapScreen extends ScreenAdapter {
     private static final float FILTER_BOTTOM_PADDING = 9f;
     private static final float SEARCH_FIELD_HEIGHT = 36f;
     private static final float SEARCH_ROW_HEIGHT = 32f;
+    private static final float THEME_BUTTON_WIDTH = 145f;
+    private static final float THEME_BUTTON_HEIGHT = 36f;
+    private static final float THEME_BUTTON_MARGIN = 16f;
+    private static final Color DARK_PANEL = Color.valueOf("263634ff");
+    private static final Color DARK_TEXT = Color.valueOf("edf5f0ff");
+    private static final Color DARK_MUTED = Color.valueOf("b5c9bfff");
+    private static final Color DARK_BORDER = Color.valueOf("425752ff");
+    private static final Color DARK_HIGHLIGHT = Color.valueOf("355b4cff");
+    private static final Color LIGHT_HIGHLIGHT = Color.valueOf("e3f2e8ff");
+    private static final Color DARK_WEATHER = Color.valueOf("ffc46aff");
+    private static final Color DARK_WATER = Color.valueOf("83baffff");
+    private static final Color DARK_AIR = Color.valueOf("89d5a2ff");
+    private static final Color DARK_MOBILE = Color.valueOf("76d3d2ff");
     private static final int MAX_SEARCH_RESULTS = 6;
     private static final Pattern DIACRITICS = Pattern.compile("\\p{M}+");
     private static final int BASE_ZOOM = 7;
@@ -99,6 +113,7 @@ final class MapScreen extends ScreenAdapter {
     private Set<TileKey> visible = new HashSet<>();
     private boolean disposed;
     private boolean initialized;
+    private boolean darkMode;
     private float maxCameraZoom;
 
     private final InputAdapter mapInput = new InputAdapter() {
@@ -107,6 +122,7 @@ final class MapScreen extends ScreenAdapter {
         private int startX, startY;
         private boolean moved;
         private boolean pressedSearch;
+        private boolean pressedTheme;
 
         @Override
         public boolean keyDown(int keycode) {
@@ -128,6 +144,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            pressedTheme = inThemeButton(x, y);
+            if (pressedTheme) {
+                searchFocused = false;
+                return true;
+            }
             pressedSearch = inSearchPanel(x, y);
             if (pressedSearch) {
                 if (!searchFocused) searchSelection = 0;
@@ -146,7 +167,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
-            if ((pressedSearch || pressedFilter != null) && pointer == 0) return true;
+            if ((pressedTheme || pressedSearch || pressedFilter != null) && pointer == 0) return true;
             if (!dragging || pointer != 0) return false;
             if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
@@ -159,6 +180,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            if (pressedTheme) {
+                pressedTheme = false;
+                if (inThemeButton(x, y)) toggleTheme();
+                return true;
+            }
             if (pressedSearch) {
                 pressedSearch = false;
                 if (inSearchPanel(x, y) && y >= searchTop() + SEARCH_FIELD_HEIGHT) {
@@ -180,7 +206,8 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean scrolled(float amountX, float amountY) {
-            if (inSearchPanel(Gdx.input.getX(), Gdx.input.getY())) return true;
+            if (inThemeButton(Gdx.input.getX(), Gdx.input.getY())
+                    || inSearchPanel(Gdx.input.getX(), Gdx.input.getY())) return true;
             beforeZoom.set(Gdx.input.getX(), Gdx.input.getY(), 0);
             camera.unproject(beforeZoom);
             camera.zoom = MathUtils.clamp(camera.zoom * (float) Math.pow(1.15, amountY),
@@ -209,6 +236,7 @@ final class MapScreen extends ScreenAdapter {
 
     MapScreen() {
         font.setColor(Color.DARK_GRAY);
+        darkMode = preferences.getBoolean("theme.dark", false);
         float x = preferences.getFloat("map.x", worldX(15.0));
         float y = preferences.getFloat("map.y", worldY(46.15));
         camera.position.set(Float.isFinite(x) ? x : worldX(15.0),
@@ -374,6 +402,45 @@ final class MapScreen extends ScreenAdapter {
                 && y >= searchTop() && y < searchTop() + SEARCH_FIELD_HEIGHT + searchRows() * SEARCH_ROW_HEIGHT;
     }
 
+    private boolean inThemeButton(int x, int y) {
+        float left = Gdx.graphics.getWidth() - THEME_BUTTON_MARGIN - THEME_BUTTON_WIDTH;
+        float top = Gdx.graphics.getHeight() - THEME_BUTTON_MARGIN - THEME_BUTTON_HEIGHT;
+        return x >= left && x <= left + THEME_BUTTON_WIDTH
+                && y >= top && y <= top + THEME_BUTTON_HEIGHT;
+    }
+
+    private void toggleTheme() {
+        darkMode = !darkMode;
+        preferences.putBoolean("theme.dark", darkMode);
+        preferences.flush();
+    }
+
+    private Color textColor() {
+        return darkMode ? DARK_TEXT : Color.DARK_GRAY;
+    }
+
+    private Color mutedTextColor() {
+        return darkMode ? DARK_MUTED : Color.GRAY;
+    }
+
+    private void drawThemeButton() {
+        float x = Gdx.graphics.getWidth() - THEME_BUTTON_MARGIN - THEME_BUTTON_WIDTH;
+        float y = THEME_BUTTON_MARGIN;
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
+        roundedRect(x + 2f, y - 2f, THEME_BUTTON_WIDTH, THEME_BUTTON_HEIGHT, 7f);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
+        roundedRect(x, y, THEME_BUTTON_WIDTH, THEME_BUTTON_HEIGHT, 7f);
+        shapes.end();
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        font.setColor(textColor());
+        drawPopupLine(darkMode ? "Svetli način" : "Temni način", x + 13f,
+                y + THEME_BUTTON_HEIGHT - 11f, THEME_BUTTON_WIDTH - 26f);
+        batch.end();
+    }
+
     private void drawSearch() {
         float x = searchLeft();
         float top = Gdx.graphics.getHeight() - searchTop();
@@ -383,16 +450,16 @@ final class MapScreen extends ScreenAdapter {
 
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.72f, 0.76f, 0.74f, 1f);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
         shapes.rect(x + 2f, top - height - 2f, width, height);
-        shapes.setColor(Color.WHITE);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
         shapes.rect(x, top - height, width, height);
         if (searchFocused) {
             shapes.setColor(0.19f, 0.49f, 0.36f, 1f);
             shapes.rect(x, top - SEARCH_FIELD_HEIGHT, width, 2f);
         }
         if (rows > 0 && !searchResults.isEmpty()) {
-            shapes.setColor(0.89f, 0.95f, 0.91f, 1f);
+            shapes.setColor(darkMode ? DARK_HIGHLIGHT : LIGHT_HIGHLIGHT);
             shapes.rect(x, top - SEARCH_FIELD_HEIGHT - (searchSelection + 1) * SEARCH_ROW_HEIGHT,
                     width, SEARCH_ROW_HEIGHT);
         }
@@ -400,10 +467,10 @@ final class MapScreen extends ScreenAdapter {
 
         batch.setProjectionMatrix(screenProjection);
         batch.begin();
-        font.setColor(searchQuery.isEmpty() ? Color.GRAY : Color.DARK_GRAY);
+        font.setColor(searchQuery.isEmpty() ? mutedTextColor() : textColor());
         String label = searchQuery.isEmpty() ? "Poišči merilno postajo" : searchQuery.toString();
         drawPopupLine(label, x + 12f, top - 10f, width - 24f);
-        font.setColor(Color.DARK_GRAY);
+        font.setColor(textColor());
         if (rows > 0 && searchResults.isEmpty()) {
             drawPopupLine("Ni zadetkov", x + 12f, top - SEARCH_FIELD_HEIGHT - 8f, width - 24f);
         } else {
@@ -444,10 +511,10 @@ final class MapScreen extends ScreenAdapter {
 
     private Color markerColor(MeasurementApi.Source source) {
         return switch (source) {
-            case WEATHER -> Color.ORANGE;
-            case WATER -> Color.BLUE;
-            case AIR -> Color.FOREST;
-            case MOBILE -> Color.TEAL;
+            case WEATHER -> darkMode ? DARK_WEATHER : Color.ORANGE;
+            case WATER -> darkMode ? DARK_WATER : Color.BLUE;
+            case AIR -> darkMode ? DARK_AIR : Color.FOREST;
+            case MOBILE -> darkMode ? DARK_MOBILE : Color.TEAL;
         };
     }
 
@@ -489,13 +556,13 @@ final class MapScreen extends ScreenAdapter {
 
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.84f, 0.87f, 0.86f, 1f);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
         shapes.rect(x + 3f, y - 3f, width, height);
-        shapes.setColor(Color.WHITE);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
         shapes.rect(x, y, width, height);
         shapes.setColor(markerColor(selectedMarker.source()));
         shapes.rect(x, y + height - 5f, width, 5f);
-        shapes.setColor(0.91f, 0.93f, 0.92f, 1f);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
         shapes.rect(x + 14f, y + height - 92f, width - 28f, 1f);
         shapes.end();
 
@@ -503,9 +570,9 @@ final class MapScreen extends ScreenAdapter {
         batch.begin();
         font.setColor(markerColor(selectedMarker.source()));
         drawPopupLine(selectedMarker.source().label.toUpperCase(), x + 14f, y + height - 15f, width - 28f);
-        font.setColor(Color.DARK_GRAY);
+        font.setColor(textColor());
         drawPopupLine(measurement.stationName(), x + 14f, y + height - 37f, width - 28f);
-        font.setColor(Color.GRAY);
+        font.setColor(mutedTextColor());
         drawPopupLine("Zadnja meritev: " + DISPLAY_TIME.format(measurement.measuredAt()),
                 x + 14f, y + height - 65f, width - 28f);
         float lineY = y + height - 105f;
@@ -515,15 +582,15 @@ final class MapScreen extends ScreenAdapter {
             for (String field : selectedMarker.source().fields) {
                 String value = measurement.values().get(field);
                 if (value == null) continue;
-                font.setColor(Color.GRAY);
+                font.setColor(mutedTextColor());
                 drawPopupLine(fieldLabel(field), x + 14f, lineY, width * 0.52f);
-                font.setColor(Color.DARK_GRAY);
+                font.setColor(textColor());
                 drawPopupLine(value, x + width * 0.58f, lineY, width * 0.37f);
                 lineY -= 23f;
             }
         }
         batch.end();
-        font.setColor(Color.DARK_GRAY);
+        font.setColor(textColor());
     }
 
     private static String fieldLabel(String field) {
@@ -589,11 +656,11 @@ final class MapScreen extends ScreenAdapter {
 
         shapes.setProjectionMatrix(screenProjection);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.72f, 0.76f, 0.74f, 1f);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
         roundedRect(FILTER_LEFT + 2f, bottom - 3f, FILTER_WIDTH, panelHeight, 8f);
-        shapes.setColor(0.99f, 1f, 0.99f, 1f);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
         roundedRect(FILTER_LEFT, bottom, FILTER_WIDTH, panelHeight, 8f);
-        shapes.setColor(0.89f, 0.92f, 0.90f, 1f);
+        shapes.setColor(darkMode ? DARK_BORDER : Color.LIGHT_GRAY);
         shapes.rect(FILTER_LEFT + 14f, top - FILTER_HEADER_HEIGHT + 2f, FILTER_WIDTH - 28f, 1f);
         for (int i = 0; i < sources.length; i++) {
             MeasurementApi.Source source = sources[i];
@@ -610,20 +677,20 @@ final class MapScreen extends ScreenAdapter {
 
         batch.setProjectionMatrix(screenProjection);
         batch.begin();
-        font.setColor(0.16f, 0.24f, 0.20f, 1f);
+        font.setColor(textColor());
         drawPopupLine("Prikaz meritev", FILTER_LEFT + 15f, top - 11f, FILTER_WIDTH - 30f);
-        smallFont.setColor(0.31f, 0.36f, 0.33f, 1f);
+        smallFont.setColor(mutedTextColor());
         smallFont.draw(batch, "Vklop slojev in \u0161tevilo meritev", FILTER_LEFT + 15f, top - 32f);
         for (int i = 0; i < sources.length; i++) {
             MeasurementApi.Source source = sources[i];
             float centerY = top - FILTER_HEADER_HEIGHT - (i + 0.5f) * FILTER_ROW_HEIGHT;
-            font.setColor(activeSources.contains(source) ? Color.DARK_GRAY : Color.GRAY);
+            font.setColor(activeSources.contains(source) ? textColor() : mutedTextColor());
             drawPopupLine(source.label, FILTER_LEFT + 35f, centerY + 7f, 95f);
-            smallFont.setColor(0.31f, 0.36f, 0.33f, 1f);
+            smallFont.setColor(mutedTextColor());
             smallFont.draw(batch, measurementStatus(source), FILTER_LEFT + 115f, centerY + 6f);
         }
         batch.end();
-        font.setColor(Color.DARK_GRAY);
+        font.setColor(textColor());
     }
 
     private void roundedRect(float x, float y, float width, float height, float radius) {
@@ -684,7 +751,8 @@ final class MapScreen extends ScreenAdapter {
     public void render(float delta) {
         long now = System.nanoTime();
         refreshMeasurements(now);
-        ScreenUtils.clear(0.93f, 0.95f, 0.94f, 1f);
+        if (darkMode) ScreenUtils.clear(0.08f, 0.12f, 0.11f, 1f);
+        else ScreenUtils.clear(0.93f, 0.95f, 0.94f, 1f);
         camera.update();
         int zoom = MathUtils.clamp(Math.round(BASE_ZOOM - (float) (Math.log(camera.zoom) / Math.log(2))),
                 MIN_TILE_ZOOM, MAX_TILE_ZOOM);
@@ -725,16 +793,31 @@ final class MapScreen extends ScreenAdapter {
             }
         }
         batch.end();
-        dslLayer.drawGeometry(shapes, camera);
+        if (darkMode) drawDarkMapOverlay();
+        dslLayer.drawGeometry(shapes, camera, darkMode);
         drawMarkers(now);
-        dslLayer.drawLabels(batch, smallFont, camera, screenProjection);
+        dslLayer.drawLabels(batch, smallFont, camera, screenProjection, darkMode);
         drawSelection();
         drawFilters();
         drawSearch();
+        drawThemeButton();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
+        font.setColor(textColor());
         font.draw(batch, "(C) OpenStreetMap contributors", 8f, 18f);
         batch.end();
+    }
+
+    private void drawDarkMapOverlay() {
+        screenProjection.setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        shapes.setProjectionMatrix(screenProjection);
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.02f, 0.05f, 0.04f, 0.48f);
+        shapes.rect(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     private void requestTile(TileKey key) {

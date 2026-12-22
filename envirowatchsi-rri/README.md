@@ -39,6 +39,12 @@ Aplikacija si zapomni zadnji položaj zemljevida, povečavo in vklopljene sloje
 meritev. Nastavitve se shranijo lokalno za trenutnega uporabnika in se ob
 naslednjem zagonu obnovijo. Ob prvem zagonu so vklopljeni vsi sloji.
 
+## Svetli in temni način
+
+Z gumbom v spodnjem desnem kotu uporabnik preklopi med svetlim in temnim
+načinom. V temnem načinu se potemnijo zemljevid in uporabniški elementi,
+oznake pa ohranijo berljiv kontrast. Izbira se shrani za naslednji zagon.
+
 ## Prikaz podatkov iz DSL
 
 Za prikaz postaj in območij iz datoteke `.irl` iz te mape zaženi:

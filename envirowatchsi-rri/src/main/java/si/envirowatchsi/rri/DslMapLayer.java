@@ -22,6 +22,7 @@ import java.util.List;
 
 final class DslMapLayer {
     private static final Color OVERLAY_COLOR = new Color(0.39f, 0.19f, 0.63f, 1f);
+    private static final Color DARK_OVERLAY_COLOR = Color.valueOf("d3a8ffff");
 
     private record Label(String name, Vector2 position) { }
 
@@ -64,11 +65,11 @@ final class DslMapLayer {
         return new Vector2(MapScreen.worldX(coordinates.get(0)), MapScreen.worldY(latitude));
     }
 
-    void drawGeometry(ShapeRenderer shapes, OrthographicCamera camera) {
+    void drawGeometry(ShapeRenderer shapes, OrthographicCamera camera, boolean darkMode) {
         if (stations.isEmpty() && rings.isEmpty()) return;
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(OVERLAY_COLOR);
+        shapes.setColor(darkMode ? DARK_OVERLAY_COLOR : OVERLAY_COLOR);
         for (List<Vector2> ring : rings) {
             for (int i = 1; i < ring.size(); i++) {
                 Vector2 start = ring.get(i - 1);
@@ -84,11 +85,12 @@ final class DslMapLayer {
         shapes.end();
     }
 
-    void drawLabels(SpriteBatch batch, BitmapFont font, OrthographicCamera camera, Matrix4 projection) {
+    void drawLabels(SpriteBatch batch, BitmapFont font, OrthographicCamera camera, Matrix4 projection,
+                    boolean darkMode) {
         if (status.isEmpty()) return;
         batch.setProjectionMatrix(projection);
         batch.begin();
-        font.setColor(OVERLAY_COLOR);
+        font.setColor(darkMode ? DARK_OVERLAY_COLOR : OVERLAY_COLOR);
         for (Label station : stations) {
             Vector2 point = station.position();
             camera.project(screenPoint.set(point.x, point.y, 0f));
