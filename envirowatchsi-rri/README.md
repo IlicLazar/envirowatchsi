@@ -64,3 +64,10 @@ Na zemljevidu klikni **Simuliraj oblake**. Prikaže se označena simulirana
 meritev v Ljubljani. Z gumbom **Naslednji primer** preizkusi vseh pet razredov
 oblačnosti, z gumbom **Končaj simulacijo** pa odstrani meritev.
 Simulacija deluje lokalno in podatkov ne pošilja na strežnik.
+
+## Dnevnik dogodkov in napak
+
+Namizna aplikacija zapisuje zagon, pomembne dogodke in napake v
+`~/.envirowatchsi/logs/desktop-0.log`. Zapisi vsebujejo čas, raven in opis
+dogodka. Datoteke se izmenjujejo pri približno 1 MiB, hranijo pa se največ
+tri datoteke na zagnani primerek aplikacije. Zapisi so vidni tudi v terminalu.

@@ -287,7 +287,9 @@ final class MapScreen extends ScreenAdapter {
             Gdx.app.postRunnable(() -> {
                 if (disposed) return;
                 loadingMeasurements.remove(source);
-                failedMeasurements.remove(source);
+                if (failedMeasurements.remove(source) || !measurements.containsKey(source)) {
+                    Gdx.app.log("MeasurementApi", "Loaded " + loaded.size() + " measurements: " + source.label);
+                }
                 measurements.put(source, loaded);
                 updateMarkers(source, loaded);
             });
@@ -297,8 +299,9 @@ final class MapScreen extends ScreenAdapter {
             Gdx.app.postRunnable(() -> {
                 if (disposed) return;
                 loadingMeasurements.remove(source);
-                failedMeasurements.add(source);
-                Gdx.app.error("MeasurementApi", "Napaka pri nalaganju: " + source.label, exception);
+                if (failedMeasurements.add(source)) {
+                    Gdx.app.error("MeasurementApi", "Napaka pri nalaganju: " + source.label, exception);
+                }
             });
         }
     }
@@ -441,12 +444,14 @@ final class MapScreen extends ScreenAdapter {
         var source = MeasurementApi.Source.SIMULATION;
         if (cloudScenarioIndex == CLOUD_SCENARIOS.size()) {
             cloudScenarioIndex = 0;
+            Gdx.app.log("Simulation", "Cloud simulation cleared");
             measurements.remove(source);
             updateMarkers(source, List.of());
             return;
         }
 
         CloudScenario scenario = CLOUD_SCENARIOS.get(cloudScenarioIndex++);
+        Gdx.app.log("Simulation", "Cloud cover: " + scenario.percentage() + "%");
         var measurement = new MeasurementApi.Measurement("local-cloud-demo", "Simulacija · Ljubljana",
                 46.0569, 14.5058, Instant.now(),
                 Map.of("cloudCover", scenario.percentage() + " %", "cloudClass", scenario.label()));
@@ -464,6 +469,7 @@ final class MapScreen extends ScreenAdapter {
 
     private void toggleTheme() {
         darkMode = !darkMode;
+        Gdx.app.log("Map", darkMode ? "Dark theme enabled" : "Light theme enabled");
         preferences.putBoolean("theme.dark", darkMode);
         preferences.flush();
     }
