@@ -21,7 +21,9 @@ Model vrne delež oblakov v odstotkih in razred oblačnosti.
 | Razred | Delež oblakov |
 |--------|---------------|
 | Jasno | 0–10 % |
-| Delno oblačno | Nad 10 % in manj kot 90 % |
+| Malo oblačno | Nad 10 % do vključno 40 % |
+| Delno oblačno | Nad 40 % do vključno 70 % |
+| Pretežno oblačno | Nad 70 % in manj kot 90 % |
 | Oblačno | 90–100 % |
 
 Delež oblakov se izračuna iz razmerja med številom slikovnih pik, ki predstavljajo oblake, in številom vseh slikovnih pik vidnega neba.
@@ -56,7 +58,7 @@ Primer
 
 ### 4.2 Delež pravilno razvrščenih fotografij
 
-Točnost razvrščanja meri, kolikšen delež fotografij je model pravilno uvrstil v razred jasno, delno oblačno ali oblačno.
+Točnost razvrščanja meri, kolikšen delež fotografij je model pravilno uvrstil v enega od petih razredov oblačnosti.
 
 Formula
 
