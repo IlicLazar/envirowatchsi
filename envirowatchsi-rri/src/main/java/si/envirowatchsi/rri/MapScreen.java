@@ -115,13 +115,19 @@ final class MapScreen extends ScreenAdapter {
     private boolean disposed;
     private boolean initialized;
     private boolean darkMode;
-    private static final List<CloudScenario> CLOUD_SCENARIOS = List.of(
-            new CloudScenario(5, "Jasno"),
-            new CloudScenario(25, "Malo oblačno"),
-            new CloudScenario(55, "Delno oblačno"),
-            new CloudScenario(80, "Pretežno oblačno"),
-            new CloudScenario(95, "Oblačno"));
+    private static final List<Integer> CLOUD_PRESETS = List.of(5, 25, 55, 80, 95);
+    private static final List<Integer> SCENARIO_DURATIONS = List.of(5, 10, 20, 30);
+    private static final float SCENARIO_WIDTH = 260f;
+    private static final float SCENARIO_ROW_HEIGHT = 32f;
+
     private int cloudScenarioIndex;
+    private boolean scenarioPanelOpen;
+    private int initialPreset;
+    private int targetPreset = 4;
+    private int durationPreset = 1;
+    private CloudCoverScenario runningScenario;
+    private int scenarioValue;
+    private String scenarioStatus = "Pripravljeno";
     private float maxCameraZoom;
 
     private final InputAdapter mapInput = new InputAdapter() {
@@ -132,6 +138,7 @@ final class MapScreen extends ScreenAdapter {
         private boolean pressedSearch;
         private boolean pressedTheme;
         private boolean pressedSimulation;
+        private int pressedScenarioRow = -1;
 
         @Override
         public boolean keyDown(int keycode) {
@@ -153,6 +160,11 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            pressedScenarioRow = scenarioRowAt(x, y);
+            if (pressedScenarioRow >= 0) {
+                searchFocused = false;
+                return true;
+            }
             pressedSimulation = inSimulationButton(x, y);
             if (pressedSimulation) {
                 searchFocused = false;
@@ -181,7 +193,7 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
-            if ((pressedSimulation || pressedTheme || pressedSearch || pressedFilter != null) && pointer == 0) return true;
+            if ((pressedScenarioRow >= 0 || pressedSimulation || pressedTheme || pressedSearch || pressedFilter != null) && pointer == 0) return true;
             if (!dragging || pointer != 0) return false;
             if (Math.abs(x - startX) > 4 || Math.abs(y - startY) > 4) moved = true;
             camera.translate(-(x - lastX) * camera.zoom, (y - lastY) * camera.zoom);
@@ -194,6 +206,12 @@ final class MapScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer != 0 || button != Input.Buttons.LEFT) return false;
+            if (pressedScenarioRow >= 0) {
+                int row = pressedScenarioRow;
+                pressedScenarioRow = -1;
+                if (row == scenarioRowAt(x, y)) chooseScenarioRow(row);
+                return true;
+            }
             if (pressedSimulation) {
                 pressedSimulation = false;
                 if (inSimulationButton(x, y)) advanceCloudSimulation();
@@ -225,7 +243,8 @@ final class MapScreen extends ScreenAdapter {
 
         @Override
         public boolean scrolled(float amountX, float amountY) {
-            if (inSimulationButton(Gdx.input.getX(), Gdx.input.getY())
+            if (scenarioRowAt(Gdx.input.getX(), Gdx.input.getY()) >= 0
+                    || inSimulationButton(Gdx.input.getX(), Gdx.input.getY())
                     || inThemeButton(Gdx.input.getX(), Gdx.input.getY())
                     || inSearchPanel(Gdx.input.getX(), Gdx.input.getY())) return true;
             beforeZoom.set(Gdx.input.getX(), Gdx.input.getY(), 0);
@@ -441,31 +460,129 @@ final class MapScreen extends ScreenAdapter {
     }
 
     private void advanceCloudSimulation() {
-        var source = MeasurementApi.Source.SIMULATION;
-        if (cloudScenarioIndex == CLOUD_SCENARIOS.size()) {
+        stopScenario();
+        if (cloudScenarioIndex == CLOUD_PRESETS.size()) {
             cloudScenarioIndex = 0;
             Gdx.app.log("Simulation", "Cloud simulation cleared");
-            measurements.remove(source);
-            updateMarkers(source, List.of());
+            measurements.remove(MeasurementApi.Source.SIMULATION);
+            updateMarkers(MeasurementApi.Source.SIMULATION, List.of());
             return;
         }
 
-        CloudScenario scenario = CLOUD_SCENARIOS.get(cloudScenarioIndex++);
-        Gdx.app.log("Simulation", "Cloud cover: " + scenario.percentage() + "%");
+        int percentage = CLOUD_PRESETS.get(cloudScenarioIndex++);
+        Gdx.app.log("Simulation", "Cloud cover: " + percentage + "%");
+        showSimulatedCloudCover(percentage, true);
+    }
+
+    private void showSimulatedCloudCover(int percentage, boolean focus) {
+        var source = MeasurementApi.Source.SIMULATION;
         var measurement = new MeasurementApi.Measurement("local-cloud-demo", "Simulacija · Ljubljana",
                 46.0569, 14.5058, Instant.now(),
-                Map.of("cloudCover", scenario.percentage() + " %", "cloudClass", scenario.label()));
+                Map.of("cloudCover", percentage + " %", "cloudClass", CloudCoverScenario.cloudClass(percentage)));
         List<MeasurementApi.Measurement> loaded = List.of(measurement);
-        activeSources.add(source);
+        if (focus) activeSources.add(source);
         measurements.put(source, loaded);
         updateMarkers(source, loaded);
+        if (!focus) return;
         selectedMarker = markers.get(markers.size() - 1);
         camera.position.set(worldX(measurement.longitude()), worldY(measurement.latitude()), 0);
         camera.zoom = Math.min(camera.zoom, 0.35f);
         constrainCamera();
     }
 
-    private record CloudScenario(int percentage, String label) { }
+    private float scenarioButtonOffset() {
+        return 2 * simulationButtonOffset();
+    }
+
+    private float scenarioPanelBottom() {
+        return THEME_BUTTON_MARGIN + scenarioButtonOffset() + THEME_BUTTON_HEIGHT + 8f;
+    }
+
+    private int scenarioRowAt(int x, int y) {
+        if (inThemeButton(x, y + (int) scenarioButtonOffset())) return 0;
+        float right = Gdx.graphics.getWidth() - THEME_BUTTON_MARGIN;
+        if (!scenarioPanelOpen || x < right - SCENARIO_WIDTH || x > right) return -1;
+        float fromTop = Gdx.graphics.getHeight() - scenarioPanelBottom() - 5 * SCENARIO_ROW_HEIGHT;
+        float offset = y - fromTop;
+        return offset >= 0 && offset < 5 * SCENARIO_ROW_HEIGHT
+                ? 1 + (int) (offset / SCENARIO_ROW_HEIGHT) : -1;
+    }
+
+    private void chooseScenarioRow(int row) {
+        if (row == 0) {
+            scenarioPanelOpen = !scenarioPanelOpen;
+        } else if (row == 4) {
+            if (runningScenario == null) startScenario();
+            else stopScenario();
+        } else if (runningScenario == null) {
+            switch (row) {
+                case 1 -> initialPreset = (initialPreset + 1) % CLOUD_PRESETS.size();
+                case 2 -> targetPreset = (targetPreset + 1) % CLOUD_PRESETS.size();
+                case 3 -> durationPreset = (durationPreset + 1) % SCENARIO_DURATIONS.size();
+                default -> { }
+            }
+        }
+    }
+
+    private void startScenario() {
+        cloudScenarioIndex = 0;
+        runningScenario = new CloudCoverScenario(CLOUD_PRESETS.get(initialPreset),
+                CLOUD_PRESETS.get(targetPreset), SCENARIO_DURATIONS.get(durationPreset), System.nanoTime());
+        scenarioValue = runningScenario.initial();
+        scenarioStatus = "Poteka";
+        showSimulatedCloudCover(scenarioValue, true);
+        Gdx.app.log("Simulation", "Measurement scenario started");
+    }
+
+    private void stopScenario() {
+        if (runningScenario == null) return;
+        runningScenario = null;
+        scenarioStatus = "Ustavljeno: " + scenarioValue + " %";
+        Gdx.app.log("Simulation", "Measurement scenario stopped");
+    }
+
+    private void updateScenario(long now) {
+        if (runningScenario == null) return;
+        int value = runningScenario.percentageAt(now);
+        if (value != scenarioValue) {
+            scenarioValue = value;
+            showSimulatedCloudCover(value, false);
+        }
+        if (runningScenario.finishedAt(now)) {
+            runningScenario = null;
+            scenarioStatus = "Rezultat: " + value + " % · " + CloudCoverScenario.cloudClass(value);
+            Gdx.app.log("Simulation", "Measurement scenario finished at " + value + "%");
+        }
+    }
+
+    private void drawScenarioPanel() {
+        if (!scenarioPanelOpen) return;
+        float x = Gdx.graphics.getWidth() - THEME_BUTTON_MARGIN - SCENARIO_WIDTH;
+        float y = scenarioPanelBottom();
+        float height = 5 * SCENARIO_ROW_HEIGHT;
+        shapes.setProjectionMatrix(screenProjection);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(darkMode ? DARK_PANEL : Color.WHITE);
+        roundedRect(x, y, SCENARIO_WIDTH, height, 7f);
+        shapes.setColor(darkMode ? DARK_HIGHLIGHT : LIGHT_HIGHLIGHT);
+        shapes.rect(x, y + SCENARIO_ROW_HEIGHT, SCENARIO_WIDTH, SCENARIO_ROW_HEIGHT);
+        shapes.end();
+
+        String[] rows = {
+                "Začetek: " + CLOUD_PRESETS.get(initialPreset) + " %",
+                "Cilj: " + CLOUD_PRESETS.get(targetPreset) + " %",
+                "Trajanje: " + SCENARIO_DURATIONS.get(durationPreset) + " s",
+                runningScenario == null ? "Zaženi scenarij" : "Ustavi scenarij",
+                scenarioStatus,
+        };
+        batch.setProjectionMatrix(screenProjection);
+        batch.begin();
+        for (int i = 0; i < rows.length; i++) {
+            font.setColor(runningScenario != null && i < 3 ? mutedTextColor() : textColor());
+            drawPopupLine(rows[i], x + 12f, y + height - 8f - i * SCENARIO_ROW_HEIGHT, SCENARIO_WIDTH - 24f);
+        }
+        batch.end();
+    }
 
     private void toggleTheme() {
         darkMode = !darkMode;
@@ -845,6 +962,7 @@ final class MapScreen extends ScreenAdapter {
     public void render(float delta) {
         long now = System.nanoTime();
         refreshMeasurements(now);
+        updateScenario(now);
         if (darkMode) ScreenUtils.clear(0.08f, 0.12f, 0.11f, 1f);
         else ScreenUtils.clear(0.93f, 0.95f, 0.94f, 1f);
         camera.update();
@@ -897,8 +1015,10 @@ final class MapScreen extends ScreenAdapter {
         drawSearch();
         drawMapButton(darkMode ? "Svetli način" : "Temni način", 0);
         String simulationLabel = cloudScenarioIndex == 0 ? "Simuliraj oblake"
-                : cloudScenarioIndex == CLOUD_SCENARIOS.size() ? "Končaj simulacijo" : "Naslednji primer";
+                : cloudScenarioIndex == CLOUD_PRESETS.size() ? "Končaj simulacijo" : "Naslednji primer";
         drawMapButton(simulationLabel, simulationButtonOffset());
+        drawMapButton(scenarioPanelOpen ? "Zapri nastavitve" : "Scenarij meritev", scenarioButtonOffset());
+        drawScenarioPanel();
         batch.getProjectionMatrix().setToOrtho2D(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         batch.begin();
         font.setColor(textColor());

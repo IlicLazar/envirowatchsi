@@ -71,3 +71,11 @@ Namizna aplikacija zapisuje zagon, pomembne dogodke in napake v
 `~/.envirowatchsi/logs/desktop-0.log`. Zapisi vsebujejo čas, raven in opis
 dogodka. Datoteke se izmenjujejo pri približno 1 MiB, hranijo pa se največ
 tri datoteke na zagnani primerek aplikacije. Zapisi so vidni tudi v terminalu.
+
+## Scenarij meritev
+
+Klikni **Scenarij meritev**. S klikom na posamezno vrstico izberi začetno
+oblačnost, ciljno oblačnost in trajanje. **Zaženi scenarij** prikaže
+postopno spremembo oblačnosti v Ljubljani in ob koncu izpiše odstotek ter
+razred. **Ustavi scenarij** ohrani zadnjo prikazano vrednost.
+Scenarij teče lokalno, v sloju **Simulacija**.
