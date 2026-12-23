@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="sl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analiza oblačnosti</title>
+<style>
+  body { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; font: 1rem system-ui; color: #172e28; }
+  form { display: grid; gap: 1rem; }
+  label { display: grid; gap: .35rem; }
+  input, button { font: inherit; padding: .5rem; }
+  button { justify-self: start; background: #13644e; color: white; border: 0; border-radius: .25rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<main>
+  <h1>Analiza oblačnosti</h1>
+  <form>
+    <label>Fotografija neba <input name="image" type="file" accept="image/jpeg,image/png" required></label>
+    <label>Čas zajema <input name="timestamp" type="datetime-local" step="1" required></label>
+    <label>Zemljepisna širina <input name="latitude" type="number" step="any" min="-90" max="90" required></label>
+    <label>Zemljepisna dolžina <input name="longitude" type="number" step="any" min="-180" max="180" required></label>
+    <button>Pošlji fotografijo</button>
+  </form>
+  <pre role="status"></pre>
+</main>
+<script>
+  const form = document.querySelector("form");
+  const button = form.querySelector("button");
+  const result = document.querySelector("pre");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    result.textContent = "Pošiljanje …";
+    try {
+      const data = new FormData(form);
+      data.set("timestamp", new Date(data.get("timestamp")).toISOString());
+      const response = await fetch("/api/sky-analysis", { method: "POST", body: data });
+      const body = await response.json();
+      const status = body.status === "model_pending" ? "Fotografija je sprejeta. Model še ni priključen.\n\n" : "";
+      result.textContent = status + JSON.stringify(body, null, 2);
+    } catch {
+      result.textContent = "Pošiljanje ni uspelo.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+</html>
