@@ -13,6 +13,22 @@ Za sestavljanje iz te mape nastavi `ANDROID_HOME` na svoj Android SDK in zaženi
 Na začetnem zaslonu so povezave do zajema podatkov, simulacije in objave
 dogodkov. Posamezne funkcije se dodajo v naslednjih nalogah.
 
+## Zajem s kamero (SCRUM-29)
+
+Na začetnem zaslonu izberi **Zajem podatkov** in dovoli dostop do kamere in
+lokacije. Usmeri kamero proti nebu. Ko sta predogled in sveža lokacija na voljo,
+lahko izbereš **Fotografiraj** ali nastaviš interval v sekundah ter zaženeš
+periodični zajem. Zajem se ustavi ob zaprtju ali zapustitvi zaslona.
+
+Vsak zajem se shrani v zasebno mapo aplikacije `files/captures` kot JPEG in
+pripadajoča datoteka JSON. Vsebuje temo `weather/sky-image`, absolutni čas UTC
+ter zemljepisno širino in dolžino. Za zajem je potrebna lokacija, stara največ
+dve minuti. V emulatorju nastavi lokacijo prek **Extended controls → Location**
+in preveri, da je kamera omogočena v nastavitvah virtualne naprave.
+
+Za pošiljanje na strežnik je na voljo odjemalec iz SCRUM-30. Zaslon zajema
+fotografije trenutno shrani lokalno.
+
 ## Pošiljanje meritev (SCRUM-30)
 
 `MeasurementUploadClient` pošilja podatke v ozadju prek OkHttp. Kot naslov

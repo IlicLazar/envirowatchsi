@@ -2,6 +2,7 @@ package si.envirowatchsi.pora;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
@@ -95,7 +96,7 @@ public final class MainActivity extends Activity {
             addButton(content, R.string.capture, Screen.CAPTURE);
             addButton(content, R.string.simulation, Screen.SIMULATION);
             addButton(content, R.string.event, Screen.EVENT);
-        } else {
+        } else if (destination != Screen.CAPTURE) {
             addButton(content, R.string.back_home, Screen.HOME);
         }
         if (destination == Screen.SIMULATION
@@ -162,7 +163,13 @@ public final class MainActivity extends Activity {
         button.setTextColor(Color.WHITE);
         button.setBackgroundTintList(ColorStateList.valueOf(GREEN));
         button.setMinHeight(dp(52));
-        button.setOnClickListener(view -> show(destination));
+        button.setOnClickListener(view -> {
+            if (destination == Screen.CAPTURE) {
+                startActivity(new Intent(this, CaptureActivity.class));
+            } else {
+                show(destination);
+            }
+        });
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

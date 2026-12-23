@@ -15,4 +15,19 @@
     <string name="upload_success">Meritev je bila uspešno poslana.</string>
     <string name="upload_network_error">Pošiljanje ni uspelo. Preveri povezavo s strežnikom.</string>
     <string name="upload_http_error">Strežnik je vrnil napako HTTP %1$d.</string>
+    <string name="sky_capture_title">Zajem fotografij neba</string>
+    <string name="capture_interval">Interval zajema kamere (sekunde)</string>
+    <string name="capture_once">Fotografiraj</string>
+    <string name="capture_start">Začni periodični zajem</string>
+    <string name="capture_stop">Ustavi periodični zajem</string>
+    <string name="capture_permissions">Za zajem sta potrebna dovoljenje za kamero in lokacijo.</string>
+    <string name="capture_allow">Dovoli dostop</string>
+    <string name="capture_location_wait">Čakam na svežo lokacijo …</string>
+    <string name="capture_camera_wait">Pripravljam kamero …</string>
+    <string name="capture_ready">Kamera in lokacija sta pripravljeni.</string>
+    <string name="capture_saved">Fotografija in podatki o zajemu so shranjeni.</string>
+    <string name="capture_error">Zajem ni uspel. Preveri kamero in lokacijo.</string>
+    <string name="capture_interval_error">Vnesi interval od 1 do 86400 sekund.</string>
+    <string name="capture_periodic">Periodični zajem je v teku.</string>
+    <string name="capture_stopped">Periodični zajem je ustavljen.</string>
 </resources>
