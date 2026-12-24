@@ -5,7 +5,7 @@ Iz te mape zaženi:
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-model.txt
 python -m flask --app app run --port 5001
 ```
 
@@ -25,14 +25,15 @@ curl -F 'image=@nebo.jpg' -F 'timestamp=2026-12-23T12:00:00+01:00' \
 ```
 
 Veljaven zahtevek vrne HTTP 200 s časom v UTC, koordinatami in dimenzijami
-slike. Dokler model ni priključen, je `status` enak `model_pending`, polji
-`cloud_percentage` in `cloud_class` pa sta `null`. Storitev slik in odgovorov
-ne shranjuje.
+slike. Ob zagonu storitev samodejno naloži `artifacts/cloud-model.json`.
+Za druge uteži nastavi `ENVIROWATCHSI_CLOUD_MODEL` na pot do datoteke pred
+zagonom. Če je izrecno navedena datoteka nedostopna, se zagon prekine.
 
-Model poveži z `create_app(predict_cloud_cover=napovej)`. Funkcija `napovej`
-prejme dekodirano sliko Pillow v RGB z upoštevano orientacijo EXIF in vrne
-odstotek od 0 do 100. Storitev nato vrne `status: analyzed` ter določi
-enega od [petih razredov oblačnosti](../docs/izbirametrik.md).
+Z naloženim modelom odgovor vsebuje `status: analyzed`, `cloud_percentage`
+in enega od [petih razredov oblačnosti](../docs/izbirametrik.md). Če privzeta
+datoteka z utežmi še ne obstaja in ni nastavljena druga pot, storitev za
+preizkus prenosa vrne `model_pending`. Storitev slik in odgovorov ne
+shranjuje.
 
 ## Začetni model oblačnosti
 

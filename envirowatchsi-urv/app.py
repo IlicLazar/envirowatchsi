@@ -1,6 +1,8 @@
 import math
+import os
 import re
 from datetime import datetime, timezone
+from pathlib import Path
 
 from flask import Flask, jsonify, request
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -114,4 +116,16 @@ def create_app(predict_cloud_cover=None):
     return app
 
 
-app = create_app()
+def create_configured_app():
+    configured_path = os.environ.get("ENVIROWATCHSI_CLOUD_MODEL")
+    weights = (Path(configured_path) if configured_path is not None
+               else Path(__file__).resolve().parent / "artifacts" / "cloud-model.json")
+    if configured_path is None and not weights.is_file():
+        return create_app()
+
+    from cloud_model import load_predictor
+
+    return create_app(load_predictor(weights))
+
+
+app = create_configured_app()
