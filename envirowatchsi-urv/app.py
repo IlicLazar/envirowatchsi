@@ -8,7 +8,7 @@ from flask import Flask, jsonify, request
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
-from cloud_classes import cloud_class
+from cloud_classes import DEFAULT_MODEL_PATH, cloud_class
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
@@ -108,8 +108,7 @@ def create_app(predict_cloud_cover=None):
 
 def create_configured_app():
     configured_path = os.environ.get("ENVIROWATCHSI_CLOUD_MODEL")
-    weights = (Path(configured_path) if configured_path is not None
-               else Path(__file__).resolve().parent / "artifacts" / "cloud-model.json")
+    weights = Path(configured_path) if configured_path is not None else DEFAULT_MODEL_PATH
     if configured_path is None and not weights.is_file():
         return create_app()
 
