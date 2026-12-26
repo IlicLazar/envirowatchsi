@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from cloud_classes import cloud_class
+from cloud_classes import DEFAULT_MODEL_PATH, cloud_class
 from cloud_model import IMAGE_SIZE, cloud_percentage, pixel_features
 
 SEED = 46
@@ -94,7 +94,7 @@ def validate(dataset, rows, model):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path, help="Path to the prepared SCRUM-44 manifest.csv")
-    parser.add_argument("--output", type=Path, default=Path("artifacts"))
+    parser.add_argument("--output", type=Path, default=DEFAULT_MODEL_PATH.parent)
     options = parser.parse_args()
     rng = np.random.default_rng(SEED)
     split = read_split(options.manifest)

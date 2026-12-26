@@ -25,7 +25,7 @@ curl -F 'image=@nebo.jpg' -F 'timestamp=2026-12-23T12:00:00+01:00' \
 ```
 
 Veljaven zahtevek vrne HTTP 200 s časom v UTC, koordinatami in dimenzijami
-slike. Ob zagonu storitev samodejno naloži `artifacts/cloud-model.json`.
+slike. Ob zagonu storitev samodejno naloži `artifacts/scrum44/cloud-model.json`.
 Za druge uteži nastavi `ENVIROWATCHSI_CLOUD_MODEL` na pot do datoteke pred
 zagonom. Če je izrecno navedena datoteka nedostopna, se zagon prekine.
 
@@ -52,7 +52,7 @@ maske, v katerih 0 pomeni nebo in 1 oblak. Naključno vzorčenje pikslov
 uporablja seme 46. Metrike se izračunajo na validacijski množici. Testne
 slike in lastni posnetki ostanejo za ločeno vrednotenje.
 
-V `artifacts/` se shranijo delitev, uteži in validacijske metrike.
+V `artifacts/scrum44/` se shranijo delitev, uteži in validacijske metrike.
 `cloud_model.load_predictor` naloži uteži in vrne funkcijo za
 `create_app(predict_cloud_cover=...)`.
 

@@ -1,3 +1,8 @@
+from pathlib import Path
+
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "artifacts" / "scrum44" / "cloud-model.json"
+
+
 def cloud_class(percentage):
     if percentage <= 10:
         return "clear"
