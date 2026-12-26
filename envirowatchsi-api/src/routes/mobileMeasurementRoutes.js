@@ -4,6 +4,7 @@ const multer = require("multer");
 const MobileMeasurement = require("../models/MobileMeasurement");
 
 const router = express.Router();
+const EXTREME_CLOUD_COVER_THRESHOLD = 90;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 6, fieldSize: 256 },
@@ -60,9 +61,16 @@ router.post("/", (req, res, next) => {
   const digest = createHash("sha256").update(JSON.stringify(measurement));
   if (req.file) digest.update(req.file.buffer);
   const id = digest.digest("hex");
+  const extremeEvent = topic === "weather/clouds" && measurement.value >= EXTREME_CLOUD_COVER_THRESHOLD
+    ? { topic: "weather/event/extreme-cloud-cover", threshold: EXTREME_CLOUD_COVER_THRESHOLD }
+    : undefined;
   try {
     const result = await MobileMeasurement.updateOne({ _id: id }, {
-      $setOnInsert: { ...measurement, ...(req.file && { image: req.file.buffer }) },
+      $setOnInsert: {
+        ...measurement,
+        ...(req.file && { image: req.file.buffer }),
+        ...(extremeEvent && { extremeEvent }),
+      },
     }, { upsert: true });
     res.status(result.upsertedCount ? 201 : 200).json({ id });
   } catch (error) {
@@ -71,6 +79,27 @@ router.post("/", (req, res, next) => {
     }
     console.error("Could not save mobile measurement", error.message);
     res.status(500).json({ error: "Could not save mobile measurement" });
+  }
+});
+
+router.get("/events", async (req, res) => {
+  try {
+    const rows = await MobileMeasurement.find({ "extremeEvent.topic": { $exists: true } })
+      .sort({ createdAt: -1, _id: -1 }).limit(200).lean();
+    res.json(rows.map((row) => ({
+      measurementId: row._id,
+      topic: row.extremeEvent.topic,
+      measurementTopic: row.topic,
+      timestamp: row.measuredAt,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      simulated: row.simulated,
+      cloudPercentage: row.value,
+      threshold: row.extremeEvent.threshold,
+    })));
+  } catch (error) {
+    console.error("Could not load extreme events", error.message);
+    res.status(500).json({ error: "Could not load extreme events" });
   }
 });
 

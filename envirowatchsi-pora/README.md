@@ -55,3 +55,16 @@ API shrani fotografije JPEG (do 5 MiB) in simulirane meritve v MongoDB.
 Namizna aplikacija libGDX zadnjih 200 objav prikaže v sloju **Android**.
 Za lokalni prikaz jo zaženi z `ENVIROWATCHSI_API_URL=http://127.0.0.1:3000`.
 Pri fotografiji je prikazana lokacija zajema, rezultat analize oblačnosti pa nastane v ločeni storitvi.
+
+## Samodejna objava ekstremnih dogodkov (SCRUM-37)
+
+Ob sprejemu številčne meritve s temo `weather/clouds` API pri oblačnosti
+**90 % ali več** samodejno zabeleži dogodek `weather/event/extreme-cloud-cover`.
+Dogodek je shranjen skupaj z meritvijo. Ponovno pošiljanje iste meritve
+ne ustvari dodatnega dogodka.
+
+`GET /api/mobile/measurements/events` vrne do 200 zadnjih samodejnih
+dogodkov s temo, absolutnim časom meritve, koordinatami, vrednostjo,
+pragom in oznako `simulated`. Za preizkus pošlji simulirano meritev
+(`simulated=true`) s temo `weather/clouds` in vrednostjo `95` na
+`POST /api/mobile/measurements`, nato preberi seznam dogodkov.
