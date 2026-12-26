@@ -8,6 +8,8 @@ from flask import Flask, jsonify, request
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
+from cloud_classes import cloud_class
+
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
 TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})")
@@ -33,18 +35,6 @@ def capture_metadata(form):
         coordinates[field] = value
 
     return {"timestamp": captured_at.isoformat().replace("+00:00", "Z"), **coordinates}
-
-
-def cloud_class(percentage):
-    if percentage <= 10:
-        return "clear"
-    if percentage <= 40:
-        return "slightly_cloudy"
-    if percentage <= 70:
-        return "partly_cloudy"
-    if percentage < 90:
-        return "mostly_cloudy"
-    return "cloudy"
 
 
 def create_app(predict_cloud_cover=None):
