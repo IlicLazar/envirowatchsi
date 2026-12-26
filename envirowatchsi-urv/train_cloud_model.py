@@ -3,13 +3,12 @@
 import argparse
 import csv
 import json
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from app import cloud_class
+from cloud_classes import cloud_class
 from cloud_model import IMAGE_SIZE, cloud_percentage, pixel_features
 
 SEED = 46
@@ -19,45 +18,49 @@ BATCH_SIZE = 4096
 LEARNING_RATE = 0.1
 
 
-def split_dataset(dataset, rng):
-    by_date = defaultdict(list)
-    with (dataset / "metadata.csv").open(newline="", encoding="utf-8-sig") as metadata:
-        for row in csv.DictReader(metadata):
-            number = row["Number"].zfill(4)
-            by_date[row["Date"]].append(number)
-    dates = sorted(by_date)
-    if len(dates) < 3:
-        raise ValueError("Expected at least three capture dates")
-    rng.shuffle(dates)
-    counts = np.cumsum([len(by_date[date]) for date in dates])
-    train_end = min(len(dates) - 2, int(np.searchsorted(counts, 0.8 * counts[-1])) + 1)
-    validation_end = min(len(dates) - 1,
-                         max(train_end + 1, int(np.searchsorted(counts, 0.9 * counts[-1])) + 1))
-    date_groups = (dates[:train_end], dates[train_end:validation_end], dates[validation_end:])
-    return {
-        label: sorted(number for date in group for number in by_date[date])
-        for label, group in zip(("train", "validation", "test"), date_groups, strict=True)
-    }
+def read_split(manifest):
+    split = {"train": [], "validation": [], "test": []}
+    seen_ids, date_splits = set(), {}
+    with manifest.open(newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file)
+        if not {"id", "split", "date", "image", "mask"}.issubset(reader.fieldnames or []):
+            raise ValueError("Expected the SCRUM-44 manifest with id, split, date, image and mask columns")
+        for row in reader:
+            name = row["split"]
+            if name not in split or any(not row[key] for key in ("id", "date", "image", "mask")):
+                raise ValueError(f"Invalid manifest row {reader.line_num}")
+            if row["id"] in seen_ids:
+                raise ValueError(f"Duplicate image ID: {row['id']}")
+            if date_splits.setdefault(row["date"], name) != name:
+                raise ValueError(f"Capture date occurs in multiple splits: {row['date']}")
+            seen_ids.add(row["id"])
+            split[name].append(row)
+    if not all(split.values()):
+        raise ValueError("Manifest must contain train, validation and test images")
+    return split
 
 
-def read_photo(dataset, number):
-    with Image.open(dataset / "images" / f"{number}.png") as image:
+def read_photo(dataset, row):
+    with Image.open(dataset / row["image"]) as image:
         return image.convert("RGB")
 
 
-def read_mask(dataset, number):
-    with Image.open(dataset / "GTmaps" / f"{number}_GT.png") as image:
-        return image.convert("L")
+def read_mask(dataset, row):
+    with Image.open(dataset / row["mask"]) as image:
+        mask = image.convert("L")
+    if any(value not in (0, 1) for _, value in mask.getcolors(256)):
+        raise ValueError(f"Expected a prepared 0/1 mask for {row['id']}")
+    return mask
 
 
-def train(dataset, train_ids, rng):
+def train(dataset, train_rows, rng):
     samples, labels = [], []
-    for number in train_ids:
-        features = pixel_features(read_photo(dataset, number))
-        mask = read_mask(dataset, number).resize(IMAGE_SIZE, Image.Resampling.NEAREST)
+    for row in train_rows:
+        features = pixel_features(read_photo(dataset, row))
+        mask = read_mask(dataset, row).resize(IMAGE_SIZE, Image.Resampling.NEAREST)
         indices = rng.choice(len(features), PIXELS_PER_IMAGE, replace=False)
         samples.append(features[indices])
-        labels.append(np.asarray(mask).ravel()[indices] == 255)
+        labels.append(np.asarray(mask).ravel()[indices] == 1)
     features = np.concatenate(samples)
     labels = np.concatenate(labels)
     mean = features.mean(axis=0)
@@ -77,11 +80,11 @@ def train(dataset, train_ids, rng):
     return mean, scale, weights, bias
 
 
-def validate(dataset, numbers, model):
+def validate(dataset, rows, model):
     errors, correct = [], []
-    for number in numbers:
-        predicted = cloud_percentage(read_photo(dataset, number), *model)
-        expected = float(100 * np.mean(np.asarray(read_mask(dataset, number)) == 255))
+    for row in rows:
+        predicted = cloud_percentage(read_photo(dataset, row), *model)
+        expected = float(100 * np.mean(np.asarray(read_mask(dataset, row)) == 1))
         errors.append(abs(predicted - expected))
         correct.append(cloud_class(predicted) == cloud_class(expected))
     return {"cover_mae_pp": round(float(np.mean(errors)), 2),
@@ -90,16 +93,17 @@ def validate(dataset, numbers, model):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("dataset", type=Path)
+    parser.add_argument("manifest", type=Path, help="Path to the prepared SCRUM-44 manifest.csv")
     parser.add_argument("--output", type=Path, default=Path("artifacts"))
     options = parser.parse_args()
     rng = np.random.default_rng(SEED)
-    split = split_dataset(options.dataset, rng)
-    mean, scale, weights, bias = model = train(options.dataset, split["train"], rng)
-    validation = validate(options.dataset, split["validation"], model)
+    split = read_split(options.manifest)
+    dataset = options.manifest.parent
+    mean, scale, weights, bias = model = train(dataset, split["train"], rng)
+    validation = validate(dataset, split["validation"], model)
     options.output.mkdir(parents=True, exist_ok=True)
     for name, data in (
-        ("split.json", split),
+        ("split.json", {name: [row["id"] for row in rows] for name, rows in split.items()}),
         ("cloud-model.json", {"mean": mean.tolist(), "scale": scale.tolist(),
                              "weights": weights.tolist(), "bias": bias}),
         ("validation.json", validation),

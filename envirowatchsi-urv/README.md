@@ -43,14 +43,14 @@ ali drevesi model posebej ne izloča.
 
 ```sh
 pip install -r requirements-model.txt
-python train_cloud_model.py ~/Downloads/swimseg
+python ../scripts/prepare_swimseg.py --source ~/Downloads/swimseg --output ~/Downloads/swimseg-prepared
+python train_cloud_model.py ~/Downloads/swimseg-prepared/manifest.csv
 ```
 
-Skript uporabi pare iz map `images` in `GTmaps`. Bele pike maske pomenijo
-oblak. Za začetni preizkus razdeli slike po dnevih zajema z začetnim semenom
-46. Rezultate izračuna na validacijski množici. Testna množica ostane
-ločena, lastni telefonski posnetki pa niso vključeni. To delitev je treba
-uskladiti s končno pripravo podatkov pri SCRUM-44.
+Trening uporabi poti in razdelitev iz manifesta SCRUM-44 ter pripravljene
+maske, v katerih 0 pomeni nebo in 1 oblak. Naključno vzorčenje pikslov
+uporablja seme 46. Metrike se izračunajo na validacijski množici. Testne
+slike in lastni posnetki ostanejo za ločeno vrednotenje.
 
 V `artifacts/` se shranijo delitev, uteži in validacijske metrike.
 `cloud_model.load_predictor` naloži uteži in vrne funkcijo za
