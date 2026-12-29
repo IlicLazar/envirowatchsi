@@ -26,8 +26,26 @@ ter zemljepisno širino in dolžino. Za zajem je potrebna lokacija, stara najve�
 dve minuti. V emulatorju nastavi lokacijo prek **Extended controls → Location**
 in preveri, da je kamera omogočena v nastavitvah virtualne naprave.
 
-Za pošiljanje na strežnik je na voljo odjemalec iz SCRUM-30. Zaslon zajema
-fotografije trenutno shrani lokalno.
+## Pošiljanje posnetkov v analizo (SCRUM-52)
+
+Po lokalnem shranjevanju aplikacija pošlje JPEG, čas in koordinate na
+`POST /api/sky-analysis`. Na zaslonu prikaže odstotek in razred oblačnosti ali
+napako. Ob neuspehu posnetek ostane lokalno shranjen. Storitev rezultat shrani
+prek API-ja v MongoDB, če je model naložen.
+
+Za lokalni preizkus zaženi API (`npm start` v `envirowatchsi-api`) in storitev
+analize po navodilih v [README storitve](../envirowatchsi-urv/README.md).
+Za izračun potrebuješ uteži modela SCRUM-44. Brez njih storitev vrne
+`model_pending` in aplikacija prikaže obvestilo. Nato v PowerShell za napravo
+ali emulator izvedi:
+
+```powershell
+adb reverse tcp:5001 tcp:5001
+```
+
+Debug aplikacija privzeto uporablja `http://127.0.0.1:5001/api/sky-analysis`.
+Za drug naslov ob gradnji nastavi `-PskyAnalysisUrl=https://.../api/sky-analysis`.
+Za release je naslov obvezen in mora uporabljati HTTPS.
 
 ## Pošiljanje meritev (SCRUM-30)
 
