@@ -23,6 +23,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.concurrent.TimeUnit;
+import java.io.File;
+import java.time.Instant;
+import java.util.Locale;
 
 /** Foreground capture of sky photographs with location and UTC time. */
 public final class CaptureActivity extends Activity implements SkyCamera.Listener, LocationListener {
@@ -30,6 +33,7 @@ public final class CaptureActivity extends Activity implements SkyCamera.Listene
     private static final long MAX_LOCATION_AGE = TimeUnit.MINUTES.toMillis(2);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SkyCamera camera;
+    private SkyAnalysisClient analysis;
     private LocationManager locations;
     private Location location;
     private TextView status;
@@ -48,6 +52,7 @@ public final class CaptureActivity extends Activity implements SkyCamera.Listene
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        analysis = new SkyAnalysisClient(getString(R.string.sky_analysis_url));
         locations = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         requestedPermissions = state != null && state.getBoolean("requestedPermissions");
         LinearLayout root = new LinearLayout(this);
@@ -230,8 +235,22 @@ public final class CaptureActivity extends Activity implements SkyCamera.Listene
         updateControls();
     }
 
-    @Override public void onCaptureSaved() {
-        if (resumed) status.setText(running ? R.string.capture_periodic : R.string.capture_saved);
+    @Override public void onCaptureSaved(File photo, Instant timestamp, double latitude, double longitude) {
+        if (resumed) status.setText("Posnetek shranjen. Pošiljanje v analizo …");
+        analysis.analyze(photo, timestamp, latitude, longitude, new SkyAnalysisClient.Listener() {
+            @Override public void onResult(double percentage, String cloudClass) {
+                handler.post(() -> {
+                    if (resumed) status.setText(String.format(Locale.getDefault(),
+                            "Analiza uspešna: %.1f %% oblakov (%s).", percentage, cloudClass));
+                });
+            }
+
+            @Override public void onError(String message) {
+                handler.post(() -> {
+                    if (resumed) status.setText("Posnetek je lokalno shranjen. " + message);
+                });
+            }
+        });
     }
 
     @Override public void onCameraError() {

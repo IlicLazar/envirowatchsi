@@ -6,6 +6,10 @@ android {
     namespace = 'si.envirowatchsi.pora'
     compileSdk = 37
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = 'si.envirowatchsi.pora'
         minSdk = 26
@@ -17,6 +21,15 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            resValue 'string', 'sky_analysis_url', project.findProperty('skyAnalysisUrl') ?: 'http://127.0.0.1:5001/api/sky-analysis'
+        }
+        release {
+            resValue 'string', 'sky_analysis_url', project.findProperty('skyAnalysisUrl') ?: ''
+        }
     }
 }
 

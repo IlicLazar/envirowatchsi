@@ -43,7 +43,7 @@ import java.util.concurrent.Executors;
 final class SkyCamera {
     interface Listener {
         void onCameraReady(boolean ready);
-        void onCaptureSaved();
+        void onCaptureSaved(File photo, Instant timestamp, double latitude, double longitude);
         void onCameraError();
     }
 
@@ -238,7 +238,7 @@ final class SkyCamera {
             try (FileOutputStream output = new FileOutputStream(metadata)) {
                 output.write(json.toString(2).getBytes(StandardCharsets.UTF_8));
             }
-            main.post(listener::onCaptureSaved);
+            main.post(() -> listener.onCaptureSaved(photo, info.timestamp(), info.latitude(), info.longitude()));
         } catch (IOException | JSONException exception) {
             // Keep incomplete captures from being treated as valid records.
             photo.delete();
