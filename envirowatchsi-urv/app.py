@@ -1,8 +1,11 @@
+import json
 import math
 import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from flask import Flask, jsonify, request
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -37,9 +40,31 @@ def capture_metadata(form):
     return {"timestamp": captured_at.isoformat().replace("+00:00", "Z"), **coordinates}
 
 
-def create_app(predict_cloud_cover=None):
+def save_analysis(result):
+    """Send a successful analysis to the project backend and return its record ID."""
+    backend_url = os.environ.get("ENVIROWATCHSI_API_URL", "http://127.0.0.1:3000").rstrip("/")
+    request_to_backend = Request(
+        f"{backend_url}/api/mobile/measurements/sky-analysis",
+        data=json.dumps(result).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    try:
+        with urlopen(request_to_backend, timeout=5) as response:
+            record = json.loads(response.read(16384))
+        record_id = record["id"]
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError("Backend response has no record ID")
+        return record_id
+    except (URLError, OSError, ValueError, TypeError, KeyError) as error:
+        raise RuntimeError("Could not save the sky analysis") from error
+
+
+def create_app(predict_cloud_cover=None, store_analysis=None):
     """The predictor receives a decoded RGB image and returns cloud cover from 0 to 100."""
     app = Flask(__name__)
+    if store_analysis is None:
+        store_analysis = save_analysis
     app.config.update(
         MAX_CONTENT_LENGTH=MAX_IMAGE_BYTES + 64 * 1024,
         MAX_FORM_MEMORY_SIZE=128 * 1024,
@@ -101,6 +126,11 @@ def create_app(predict_cloud_cover=None):
                 app.logger.exception("Sky image analysis failed")
                 return jsonify(error="Image analysis failed"), 500
             result.update(status="analyzed", cloud_percentage=percentage, cloud_class=cloud_class(percentage))
+            try:
+                result["measurement_id"] = store_analysis(result)
+            except Exception:
+                app.logger.exception("Could not save sky analysis")
+                return jsonify(error="Could not save sky analysis to the backend"), 502
         return jsonify(result)
 
     return app

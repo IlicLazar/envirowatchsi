@@ -13,6 +13,7 @@ const mobileMeasurementSchema = new mongoose.Schema({
   longitude: { type: Number, required: true },
   simulated: { type: Boolean, required: true },
   value: Number,
+  cloudClass: String,
   extremeEvent: extremeEventSchema,
   image: { type: Buffer, select: false },
 }, { timestamps: { createdAt: true, updatedAt: false } });
