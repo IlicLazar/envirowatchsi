@@ -8,6 +8,7 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <application android:label="@string/app_name" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".CaptureActivity" android:exported="false" />
+        <activity android:name=".SimulationActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
