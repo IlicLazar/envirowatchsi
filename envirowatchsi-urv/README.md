@@ -32,8 +32,23 @@ zagonom. Če je izrecno navedena datoteka nedostopna, se zagon prekine.
 Z naloženim modelom odgovor vsebuje `status: analyzed`, `cloud_percentage`
 in enega od [petih razredov oblačnosti](../docs/izbirametrik.md). Če privzeta
 datoteka z utežmi še ne obstaja in ni nastavljena druga pot, storitev za
-preizkus prenosa vrne `model_pending`. Storitev slik in odgovorov ne
-shranjuje.
+preizkus prenosa vrne `model_pending`; v tem primeru meritve ne shrani.
+
+## Shranjevanje rezultata (SCRUM-49)
+
+Storitev po uspešni analizi pošlje rezultat prek EnviroWatchSI API-ja v MongoDB.
+API shrani temo `weather/clouds`, odstotek in razred oblačnosti, čas zajema,
+koordinate in oznako `simulated: false`. Fotografije pri tem ne shrani.
+Ponovno pošiljanje enakega rezultata ne ustvari podvojenega zapisa.
+
+Shranjeni rezultat je na voljo na `GET /api/mobile/measurements`. Njegov
+`stationId` ustreza polju `measurement_id` v odgovoru analize. Če shranjevanje
+ne uspe, storitev vrne HTTP 502. Rezultat z oblačnostjo 90 % ali več sproži
+obstoječi dogodek, ki je na voljo na `GET /api/mobile/measurements/events`.
+
+Za shranjevanje morata biti zagnana EnviroWatchSI API in MongoDB. API potrebuje
+`MONGO_URI`. Privzeti naslov API-ja je `http://127.0.0.1:3000`; za drug naslov
+nastavi spremenljivko `ENVIROWATCHSI_API_URL` pred zagonom storitve za analizo.
 
 ## Začetni model oblačnosti
 

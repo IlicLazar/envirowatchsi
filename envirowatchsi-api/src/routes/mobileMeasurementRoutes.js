@@ -16,6 +16,64 @@ function numberInRange(field, min, max) {
   return number >= min && number <= max ? number : undefined;
 }
 
+function cloudClass(percentage) {
+  if (percentage <= 10) return "clear";
+  if (percentage <= 40) return "slightly_cloudy";
+  if (percentage <= 70) return "partly_cloudy";
+  if (percentage < 90) return "mostly_cloudy";
+  return "cloudy";
+}
+
+// Repeating an identical observation must not create a second measurement or event.
+async function saveMeasurement(res, measurement, image) {
+  const digest = createHash("sha256").update(JSON.stringify(measurement));
+  if (image) digest.update(image);
+  const id = digest.digest("hex");
+  const extremeEvent = measurement.topic === "weather/clouds"
+      && measurement.value >= EXTREME_CLOUD_COVER_THRESHOLD
+    ? { topic: "weather/event/extreme-cloud-cover", threshold: EXTREME_CLOUD_COVER_THRESHOLD }
+    : undefined;
+  try {
+    const result = await MobileMeasurement.updateOne({ _id: id }, {
+      $setOnInsert: {
+        ...measurement,
+        ...(image && { image }),
+        ...(extremeEvent && { extremeEvent }),
+      },
+    }, { upsert: true });
+    return res.status(result.upsertedCount ? 201 : 200).json({ id });
+  } catch (error) {
+    if (error.code === 11000 && error.keyPattern?._id) {
+      return res.status(200).json({ id });
+    }
+    console.error("Could not save mobile measurement", error.message);
+    return res.status(500).json({ error: "Could not save mobile measurement" });
+  }
+}
+
+// The vision service sends only successful analysis results, not the image.
+router.post("/sky-analysis", async (req, res) => {
+  if (!req.is("application/json")) {
+    return res.status(415).json({ error: "Expected application/json" });
+  }
+  const { status, timestamp, latitude, longitude, cloud_percentage, cloud_class } = req.body || {};
+  const measuredAt = new Date(typeof timestamp === "string" ? timestamp : NaN);
+  if (status !== "analyzed" || typeof timestamp !== "string"
+      || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(timestamp)
+      || !Number.isFinite(measuredAt.getTime())
+      || typeof latitude !== "number" || !Number.isFinite(latitude) || Math.abs(latitude) > 90
+      || typeof longitude !== "number" || !Number.isFinite(longitude) || Math.abs(longitude) > 180
+      || typeof cloud_percentage !== "number" || !Number.isFinite(cloud_percentage)
+      || cloud_percentage < 0 || cloud_percentage > 100
+      || cloud_class !== cloudClass(cloud_percentage)) {
+    return res.status(400).json({ error: "Invalid sky analysis result" });
+  }
+  return saveMeasurement(res, {
+    topic: "weather/clouds", measuredAt, latitude, longitude, simulated: false,
+    value: cloud_percentage, cloudClass: cloud_class,
+  });
+});
+
 router.post("/", (req, res, next) => {
   if (!req.is("multipart/form-data")) {
     return res.status(415).json({ error: "Expected multipart/form-data" });
@@ -58,28 +116,7 @@ router.post("/", (req, res, next) => {
     return res.status(400).json({ error: "Expected either a simulated value or a camera image" });
   }
 
-  const digest = createHash("sha256").update(JSON.stringify(measurement));
-  if (req.file) digest.update(req.file.buffer);
-  const id = digest.digest("hex");
-  const extremeEvent = topic === "weather/clouds" && measurement.value >= EXTREME_CLOUD_COVER_THRESHOLD
-    ? { topic: "weather/event/extreme-cloud-cover", threshold: EXTREME_CLOUD_COVER_THRESHOLD }
-    : undefined;
-  try {
-    const result = await MobileMeasurement.updateOne({ _id: id }, {
-      $setOnInsert: {
-        ...measurement,
-        ...(req.file && { image: req.file.buffer }),
-        ...(extremeEvent && { extremeEvent }),
-      },
-    }, { upsert: true });
-    res.status(result.upsertedCount ? 201 : 200).json({ id });
-  } catch (error) {
-    if (error.code === 11000 && error.keyPattern?._id) {
-      return res.status(200).json({ id });
-    }
-    console.error("Could not save mobile measurement", error.message);
-    res.status(500).json({ error: "Could not save mobile measurement" });
-  }
+  return saveMeasurement(res, measurement, req.file?.buffer);
 });
 
 router.get("/events", async (req, res) => {
@@ -116,6 +153,7 @@ router.get("/", async (req, res) => {
       topic: row.topic,
       simulated: row.simulated,
       value: row.value,
+      cloudClass: row.cloudClass,
     })));
   } catch (error) {
     console.error("Could not load mobile measurements", error.message);
