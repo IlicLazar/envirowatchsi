@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,8 +15,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
-
-import java.time.Instant;
 
 public final class MainActivity extends Activity {
     private static final String STATE_SCREEN = "screen";
@@ -99,10 +96,6 @@ public final class MainActivity extends Activity {
         } else if (destination != Screen.CAPTURE) {
             addButton(content, R.string.back_home, Screen.HOME);
         }
-        if (destination == Screen.SIMULATION
-                && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            addUploadCheck(content);
-        }
         setContentView(scroll);
         updateBackCallback();
     }
@@ -117,35 +110,6 @@ public final class MainActivity extends Activity {
             backCallback = () -> show(Screen.HOME);
             dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback);
         }
-    }
-
-    private void addUploadCheck(LinearLayout content) {
-        Button send = new Button(this);
-        send.setText(R.string.send_test_measurement);
-        send.setAllCaps(false);
-        TextView status = text(R.string.upload_waiting, 16);
-        content.addView(send);
-        content.addView(status);
-
-        MeasurementUploadClient client = new MeasurementUploadClient(
-                "http://127.0.0.1:3000/api/mobile/measurements");
-        send.setOnClickListener(view -> {
-            send.setEnabled(false);
-            status.setText(R.string.upload_sending);
-            var capture = new MeasurementUploadClient.Capture(
-                    "weather/clouds", Instant.now(), 46.55, 15.64);
-            client.uploadSimulation(capture, 40, result -> runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || !status.isAttachedToWindow()) return;
-                send.setEnabled(true);
-                if (result.successful()) {
-                    status.setText(R.string.upload_success);
-                } else if (result.error() != null) {
-                    status.setText(R.string.upload_network_error);
-                } else {
-                    status.setText(getString(R.string.upload_http_error, result.statusCode()));
-                }
-            }));
-        });
     }
 
     private TextView text(int label, int size) {
@@ -166,6 +130,8 @@ public final class MainActivity extends Activity {
         button.setOnClickListener(view -> {
             if (destination == Screen.CAPTURE) {
                 startActivity(new Intent(this, CaptureActivity.class));
+            } else if (destination == Screen.SIMULATION) {
+                startActivity(new Intent(this, SimulationActivity.class));
             } else {
                 show(destination);
             }

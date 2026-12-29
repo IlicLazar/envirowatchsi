@@ -11,7 +11,7 @@ Za sestavljanje iz te mape nastavi `ANDROID_HOME` na svoj Android SDK in zaženi
 ```
 
 Na začetnem zaslonu so povezave do zajema podatkov, simulacije in objave
-dogodkov. Posamezne funkcije se dodajo v naslednjih nalogah.
+dogodkov. Objava dogodkov je še v pripravi.
 
 ## Zajem s kamero (SCRUM-29)
 
@@ -42,10 +42,9 @@ Oba zahtevka uporabljata `multipart/form-data` in vsebujeta `topic`,
 Fotografija vsebuje še datoteko `image` in `simulated=false`. Simulirana
 meritev vsebuje `value` in `simulated=true`. Uspešen sprejem vrne status 2xx.
 
-V debug različici lahko na zaslonu **Simulacija** s tipko **Pošlji testno
-meritev** preveriš pošiljanje brez senzorja. Aplikacija uporabi
-`http://127.0.0.1:3000/api/mobile/measurements` in pričakuje lokalni EnviroWatchSI API na vratih 3000.
-Pred preizkusom posreduj vrata aktivne naprave do lokalnega strežnika:
+V debug različici je privzeti naslov strežnika
+`http://127.0.0.1:3000/api/mobile/measurements`. Pred preizkusom z lokalnim
+strežnikom posreduj vrata aktivne naprave do računalnika:
 
 ```sh
 adb reverse tcp:3000 tcp:3000
@@ -55,6 +54,25 @@ API shrani fotografije JPEG (do 5 MiB) in simulirane meritve v MongoDB.
 Namizna aplikacija libGDX zadnjih 200 objav prikaže v sloju **Android**.
 Za lokalni prikaz jo zaženi z `ENVIROWATCHSI_API_URL=http://127.0.0.1:3000`.
 Pri fotografiji je prikazana lokacija zajema, rezultat analize oblačnosti pa nastane v ločeni storitvi.
+
+## Simulacija podatkov (SCRUM-32)
+
+Na začetnem zaslonu izberi **Simulacija**, nato nastavi vrsto podatka, najnižjo
+in najvišjo vrednost, interval v sekundah ter lokacijo v decimalnih stopinjah.
+Izbereš lahko oblačnost (`weather/clouds`, %), temperaturo
+(`weather/temperature`, °C) ali vlažnost (`weather/humidity`, %). Pri odstotkih
+je dovoljeni razpon od 0 do 100; pri temperaturi od −1000 do 1000 °C.
+
+Z **Pošlji eno meritev** pošlješ eno naključno vrednost iz nastavljenega razpona.
+Z **Začni simulacijo** začneš periodično pošiljanje, z **Ustavi simulacijo** pa
+ga ustaviš. Prva meritev se pošlje takoj; interval lahko nastaviš od 1 do 86400
+sekund. Če prejšnji zahtevek še čaka na odgovor, se naslednje pošiljanje
+preskoči. Simulacija se ustavi tudi ob zapustitvi zaslona ali aplikacije.
+
+Vsak zahtevek vsebuje izbrano temo, številčno vrednost, absolutni čas, vneseno
+lokacijo in oznako `simulated=true`. Na zaslonu sta vidna uspeh ali napaka
+pošiljanja. Naslov API-ja lahko vneseš na zaslonu; za različico, ki ni debug,
+mora uporabljati HTTPS.
 
 ## Samodejna objava ekstremnih dogodkov (SCRUM-37)
 

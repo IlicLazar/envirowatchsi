@@ -15,6 +15,39 @@
     <string name="upload_success">Meritev je bila uspešno poslana.</string>
     <string name="upload_network_error">Pošiljanje ni uspelo. Preveri povezavo s strežnikom.</string>
     <string name="upload_http_error">Strežnik je vrnil napako HTTP %1$d.</string>
+    <string name="simulation_description">Nastavi simulirane podatke in lokacijo. Podatki niso dejanske meritve.</string>
+    <string name="simulation_type">Vrsta podatka</string>
+    <string-array name="simulation_types">
+        <item>Oblačnost (%)</item>
+        <item>Temperatura (°C)</item>
+        <item>Vlažnost (%)</item>
+    </string-array>
+    <string name="simulation_minimum">Najnižja vrednost</string>
+    <string name="simulation_minimum_hint">Na primer 20</string>
+    <string name="simulation_maximum">Najvišja vrednost</string>
+    <string name="simulation_maximum_hint">Na primer 80</string>
+    <string name="simulation_interval">Interval pošiljanja (sekunde)</string>
+    <string name="simulation_interval_hint">Od 1 do 86400</string>
+    <string name="simulation_location_description">Lokacijo vnesi v decimalnih stopinjah.</string>
+    <string name="simulation_latitude">Zemljepisna širina</string>
+    <string name="simulation_latitude_hint">Na primer 46.55</string>
+    <string name="simulation_longitude">Zemljepisna dolžina</string>
+    <string name="simulation_longitude_hint">Na primer 15.64</string>
+    <string name="simulation_endpoint">Naslov strežnika za meritve</string>
+    <string name="simulation_endpoint_hint">https://primer.si/api/mobile/measurements</string>
+    <string name="simulation_send_once">Pošlji eno meritev</string>
+    <string name="simulation_start">Začni simulacijo</string>
+    <string name="simulation_stop">Ustavi simulacijo</string>
+    <string name="simulation_ready">Vnesi nastavitve in lokacijo.</string>
+    <string name="simulation_waiting_response">Čakam na odgovor strežnika …</string>
+    <string name="simulation_sent_value">Simulirana vrednost %1$.2f je bila poslana.</string>
+    <string name="simulation_stopped">Simulacija je ustavljena.</string>
+    <string name="simulation_number_error">Vnesi veljavno število.</string>
+    <string name="simulation_range_error">Najnižja vrednost ne sme biti večja od najvišje. Za odstotke uporabi 0–100, za temperaturo −1000–1000.</string>
+    <string name="simulation_latitude_error">Širina mora biti med −90 in 90.</string>
+    <string name="simulation_longitude_error">Dolžina mora biti med −180 in 180.</string>
+    <string name="simulation_interval_error">Vnesi interval od 1 do 86400 sekund.</string>
+    <string name="simulation_endpoint_error">Vnesi veljaven naslov strežnika; zunaj debug različice uporabi HTTPS.</string>
     <string name="sky_capture_title">Zajem fotografij neba</string>
     <string name="capture_interval">Interval zajema kamere (sekunde)</string>
     <string name="capture_once">Fotografiraj</string>
