@@ -14,6 +14,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 final class MeasurementApi {
@@ -24,7 +25,7 @@ final class MeasurementApi {
         WEATHER("Vreme", "meteo", "temperature", "humidity", "windSpeed", "windDirection", "precipitation"),
         WATER("Vode", "hydro", "riverName", "waterLevel", "waterFlow"),
         AIR("Zrak", "air-quality", "pm10", "pm2_5", "o3", "co", "so2", "airQualityIndex"),
-        MOBILE("Android", "mobile/measurements", "topic", "value"),
+        MOBILE("Android", "mobile/measurements", "topic", "value", "cloudCover", "cloudClass"),
         SIMULATION("Simulacija", null, "cloudCover", "cloudClass");
 
         final String label;
@@ -100,6 +101,22 @@ final class MeasurementApi {
                 JsonValue value = row.get(field);
                 if (value != null && (value.isNumber() || value.isString())) {
                     values.put(field, value.asString());
+                }
+            }
+            if (source == Source.MOBILE && "weather/clouds".equals(values.get("topic"))) {
+                String cloudClass = row.getString("cloudClass", "");
+                JsonValue percentage = row.get("value");
+                if (!cloudClass.isBlank() && percentage != null && percentage.isNumber()) {
+                    values.remove("value");
+                    values.put("cloudCover", String.format(Locale.ROOT, "%.1f %%", percentage.asDouble()));
+                    values.put("cloudClass", switch (cloudClass) {
+                        case "clear" -> "Jasno";
+                        case "slightly_cloudy" -> "Malo oblačno";
+                        case "partly_cloudy" -> "Delno oblačno";
+                        case "mostly_cloudy" -> "Pretežno oblačno";
+                        case "cloudy" -> "Oblačno";
+                        default -> cloudClass;
+                    });
                 }
             }
             measurements.add(new Measurement(row.getString("stationId", ""), stationName,
