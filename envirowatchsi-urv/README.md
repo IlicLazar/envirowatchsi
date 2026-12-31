@@ -71,6 +71,11 @@ V `artifacts/scrum44/` se shranijo delitev, uteži in validacijske metrike.
 `cloud_model.load_predictor` naloži uteži in vrne funkcijo za
 `create_app(predict_cloud_cover=...)`.
 
+## Vrednotenje (SCRUM-48)
+
+Za ločeno vrednotenje testnih slik, graf matrike zamenjav in primere napak
+glej [poročilo in navodila](../docs/scrum-48/README.md).
+
 Vir zbirke SWIMSEG je S. Dev, Y. H. Lee in S. Winkler,
 *Color-based segmentation of sky/cloud images from ground-based cameras*,
 IEEE JSTARS, 2017.

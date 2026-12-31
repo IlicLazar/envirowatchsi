@@ -1,0 +1,51 @@
+{
+  "model_sha256": "758d382588479401c3702343f98ae7d9ebb8159618b3eaea297e59cad9f38900",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+  "python": "3.11.9",
+  "datasets": {
+    "swimseg-test": {
+      "count": 159,
+      "mae_pp": 9.77534173033772,
+      "accuracy_pct": 65.40880503144655,
+      "mean_processing_ms": 13.077494973146925,
+      "confusion_matrix": [
+        [
+          10,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          23,
+          6,
+          0,
+          0
+        ],
+        [
+          1,
+          11,
+          43,
+          18,
+          3
+        ],
+        [
+          0,
+          1,
+          0,
+          20,
+          14
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          8
+        ]
+      ]
+    }
+  }
+}
